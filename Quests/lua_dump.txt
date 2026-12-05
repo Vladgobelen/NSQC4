@@ -1,0 +1,4075 @@
+======================================================================
+ LUA DUMP: /home/diver/Games/wc/CircleL/Interface/AddOns/NSQC4/Quests
+ Date: 2026-11-15 08:36:32
+======================================================================
+
+======================================================================
+ FILE: Field/Bootstrap/Diagnostics.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Bootstrap / Diagnostics
+-- Одна логика: итоговая диагностика (что создано после инициализации).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local field = NSQC4.Field
+    if not field then return end
+
+    -- Итоговое сообщение в чат
+    print("|cff00ffff[FIELD]|r Блок 4 загружен (панели). /ns_field")
+
+end, 623)
+
+
+======================================================================
+ FILE: Field/Bootstrap/Init.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Bootstrap / Init
+-- Одна логика: порядок инициализации экземпляра поля.
+-- БЕЗ таймеров и OnUpdate. Всё синхронно.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local field = NSQC4.Field
+    if not field then
+        print("|cffff0000[NSQC4]|r Bootstrap/Init: NSQC4.Field не создан.")
+        return
+    end
+
+    -- Безопасный вызов метода
+    local function call(method, ...)
+        if type(field[method]) == "function" then
+            local ok, err = pcall(field[method], field, ...)
+            if not ok then
+                print("|cffff0000[NSQC4]|r Bootstrap/Init:", method, "УПАЛ:", tostring(err))
+            end
+            return ok
+        else
+            print("|cffff0000[NSQC4]|r Bootstrap/Init: метод", method, "НЕ ОПРЕДЕЛЁН")
+            return false
+        end
+    end
+
+    -- ========================================================================
+    -- Инициализация поля
+    -- ========================================================================
+    call("Load")
+    call("CreateFrame")
+    call("CreateCells")
+    call("ReflowCells")
+    call("InitPanels")
+
+    -- Свитчеры панелей
+    call("CreateSwitchers")
+
+    -- Отрисовка API-кнопок
+    call("RefreshAllButtons")
+
+    -- Раскладка свитчеров
+    call("RefreshSwitchers")
+
+    -- ========================================================================
+    -- Ввод (мышь)
+    -- ПКМ регистрируется в Border/Click.lua через AddMouseHandler.
+    -- ========================================================================
+    call("SetupMouse")
+
+    -- ========================================================================
+    -- Оформление
+    -- ========================================================================
+    call("CreateBackdrop")
+    call("SetupFrameDrag")
+    call("CreateCloseButton")
+    call("CreateResizeHandle")
+
+end, 620)
+
+
+======================================================================
+ FILE: Field/Bootstrap/Slash.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Bootstrap / Slash
+-- Одна логика: регистрация слэш-команды /ns_field.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    SLASH_NSFIELD1 = "/ns_field"
+    SlashCmdList["NSFIELD"] = function()
+        local f = NSQC4.Field
+        if f and f.Toggle then
+            f:Toggle()
+        end
+    end
+
+end, 621)
+
+
+======================================================================
+ FILE: Field/Bootstrap/SlashPanel.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Bootstrap / SlashPanel
+-- Одна логика: регистрация кнопки «Квесты» на слэш-панели.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    if NSQC4.SlashPanel_RegisterSectionButton then
+        NSQC4.SlashPanel_RegisterSectionButton(
+            "Квесты", "П", "/ns_field",
+            {
+                { text = "Поле квестов 10×10", r = 1.00, g = 0.82, b = 0.00 },
+            }
+        )
+    else
+        print("|cffff0000[NSQC4]|r Bootstrap/SlashPanel: NSQC4.SlashPanel_RegisterSectionButton == nil")
+    end
+
+end, 622)
+
+
+======================================================================
+ FILE: Field/Border/Backdrop.lua
+======================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:CreateBackdrop()
+        if self.backdrop then return self.backdrop end
+
+        local f = self.frame
+        if not f then return nil end
+
+        -- Создаем ОТДЕЛЬНЫЙ фрейм для подложки
+        local bgFrame = CreateFrame("Frame", nil, f)
+        
+        -- ЖЕСТКО ставим его на самый низкий FrameLevel
+        bgFrame:SetFrameLevel(1) 
+        bgFrame:SetAllPoints(f)
+
+        -- Рисуем текстуру внутри этого фрейма
+        local tex = bgFrame:CreateTexture(nil, "BACKGROUND")
+        tex:SetAllPoints(bgFrame)
+        tex:SetTexture("Interface\\Buttons\\WHITE8x8")
+        tex:SetVertexColor(0, 0, 0, 0.85)
+        tex:Show()
+
+        -- Заголовок оставляем на основном фрейме, но повыше
+        local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        title:SetPoint("BOTTOM", f, "TOP", 0, 4)
+        title:SetText("|cffffd100Поле квестов|r |cff808080(ЛКМ — тянуть, ПКМ — рамка)|r")
+
+        -- Сохраняем ссылку на текстуру для Visible.lua
+        self.backdrop = tex
+        self.backdropTitle = title
+        self._backdropFrame = bgFrame -- сохраняем фрейм на всякий случай
+
+        if self.SetBorderVisible then
+            self:SetBorderVisible(self.borderVisible)
+        end
+
+        return tex
+    end
+end, 350)
+
+
+======================================================================
+ FILE: Field/Border/Click.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Border / Click
+-- Одна логика: ПКМ по frame → ToggleBorderVisible().
+--
+-- Регистрация — через единый регистратор мыши поля
+-- (Field/Frame/Mouse.lua → AddMouseHandler).
+--
+-- ВАЖНО: вес 395 > 390 (Frame/Mouse.lua), иначе AddMouseHandler ещё не создан.
+--
+-- ОТЛАДКА: [CLICK]. Отключить — CLICK_DEBUG = false.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local CLICK_DEBUG = true
+    local function dbg(...)
+        if CLICK_DEBUG then print("|cffffaa00[CLICK]|r", ...) end
+    end
+
+    local field = NSQC4.Field
+    if not field then
+        print("|cffff0000[CLICK]|r NSQC4.Field == nil — обработчик не зарегистрирован")
+        return
+    end
+
+    if type(field.AddMouseHandler) ~= "function" then
+        print("|cffff0000[CLICK]|r field:AddMouseHandler == nil — Frame/Mouse.lua не загружен?")
+        return
+    end
+
+    dbg("Регистрирую обработчик ПКМ через AddMouseHandler")
+
+    field:AddMouseHandler(function(x, y, button, event)
+        dbg(string.format("handler: event=%s button=%s x=%s y=%s",
+            tostring(event), tostring(button),
+            tostring(x), tostring(y)))
+
+        if event ~= "down" then return false end
+        if button ~= "RightButton" then return false end
+
+        dbg("ПКМ down — вызываю ToggleBorderVisible")
+
+        if type(field.ToggleBorderVisible) ~= "function" then
+            print("|cffff0000[CLICK]|r field:ToggleBorderVisible == nil — Border/Visible.lua не загружен?")
+            return false
+        end
+
+        local before = field:IsBorderVisible()
+        field:ToggleBorderVisible()
+        local after = field:IsBorderVisible()
+
+        dbg(string.format("borderVisible: %s → %s", tostring(before), tostring(after)))
+
+        return true
+    end)
+
+    dbg("Обработчик зарегистрирован. Всего обработчиков:",
+        field._mouseHandlers and #field._mouseHandlers or "nil")
+
+    if field._mouseHandlers then
+        for i, fn in ipairs(field._mouseHandlers) do
+            dbg(string.format("  handler[%d] = %s", i, tostring(fn)))
+        end
+    end
+
+end, 395)
+
+
+======================================================================
+ FILE: Field/Border/Drag/Clamp.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Border / Drag / Clamp
+-- Одна логика: удержание frame в пределах экрана.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local GRID_PADDING = CONST.GRID_PADDING
+
+    function QuestsField:ClampFrameToScreen()
+        local frame = self.frame
+        if not frame then return end
+
+        local left   = frame:GetLeft()   or 0
+        local right  = frame:GetRight()  or 0
+        local top    = frame:GetTop()    or 0
+        local bottom = frame:GetBottom() or 0
+
+        local pad = GRID_PADDING
+        local uiW = UIParent:GetWidth()
+        local uiH = UIParent:GetHeight()
+
+        local dx, dy = 0, 0
+        if left + pad < 0 then dx = -(left + pad) end
+        if right - pad > uiW then dx = uiW - (right - pad) end
+        if bottom + pad < 0 then dy = -(bottom + pad) end
+        if top - pad > uiH then dy = uiH - (top - pad) end
+
+        if dx ~= 0 or dy ~= 0 then
+            local x = frame:GetLeft()   or 0
+            local y = frame:GetBottom() or 0
+            frame:ClearAllPoints()
+            frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x + dx, y + dy)
+        end
+    end
+end, 371)
+
+
+======================================================================
+ FILE: Field/Border/Drag.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Border / Drag
+-- Одна логика: драг frame (StartDrag, StopDrag, SetupFrameDrag).
+-- Кламп вынесен в Border/Drag/Clamp.lua.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:StartDrag()
+        local f = self.frame
+        if not f then return end
+        self._dragging = true
+        f:StartMoving()
+    end
+
+    function QuestsField:StopDrag()
+        local f = self.frame
+        if not f then return end
+        if not self._dragging then return end
+        self._dragging = false
+        f:StopMovingOrSizing()
+        if self.ClampFrameToScreen then self:ClampFrameToScreen() end
+        self:Save()
+    end
+
+    function QuestsField:SetupFrameDrag()
+        local f = self.frame
+        if not f then return end
+
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", function() self:StartDrag() end)
+        f:SetScript("OnDragStop",  function() self:StopDrag()  end)
+    end
+end, 372)
+
+
+======================================================================
+ FILE: Field/Border/Visible.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Border / Visible
+-- Одна логика: видимость подложки (alpha 1 ↔ 0.1) и заголовка.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:IsBorderVisible()
+        return self.borderVisible and true or false
+    end
+
+    function QuestsField:SetBorderVisible(v)
+        local b = self.backdrop
+        if not b then return end
+
+        self.borderVisible = v and true or false
+
+        if self.borderVisible then
+            b:SetAlpha(1)
+            if self.backdropTitle then self.backdropTitle:Show() end
+        else
+            b:SetAlpha(0.1)
+            if self.backdropTitle then self.backdropTitle:Hide() end
+        end
+
+        -- Сохраняем флаг (не всю геометрию)
+        if self.SaveFlag then
+            self:SaveFlag("borderVisible", self.borderVisible)
+        end
+    end
+
+    function QuestsField:ToggleBorderVisible()
+        self:SetBorderVisible(not self:IsBorderVisible())
+    end
+
+end, 360)
+
+
+======================================================================
+ FILE: Field/Cells/Border/Get.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Cells / Border / Get
+-- Одна логика: чтение состояния "borderless" (есть линии или нет).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:IsBorderless()
+        return self.borderless and true or false
+    end
+
+end, 341)
+
+
+======================================================================
+ FILE: Field/Cells/Border/Set.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Cells / Border / Set
+-- Одна логика: установка состояния "borderless".
+--
+-- 1) Меняет флаг self.borderless
+-- 2) Скрывает/показывает линии (SetGridLinesVisible)
+-- 3) Пересчитывает геометрию (ReflowCells)
+-- 4) Сохраняет флаг в NSDB (SaveFlag)
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:SetBorderless(v)
+        self.borderless = v and true or false
+
+        -- 1. Видимость линий
+        if self.SetGridLinesVisible then
+            self:SetGridLinesVisible(not self.borderless)
+        end
+
+        -- 2. Пересчёт геометрии (если frame уже создан)
+        if self.frame and self.ReflowCells then
+            self:ReflowCells()
+        end
+
+        -- 3. Сохранение флага
+        if self.SaveFlag then
+            self:SaveFlag("borderless", self.borderless)
+        end
+    end
+
+end, 343)
+
+
+======================================================================
+ FILE: Field/Cells/Border/Visible.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Cells / Border / Visible
+-- Одна логика: показ/скрытие линий сетки.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    -- Скрывает или показывает все линии (v + h)
+    function QuestsField:SetGridLinesVisible(show)
+        local lines = self.gridLines
+        if not lines then return end
+
+        for _, tex in ipairs(lines.v) do
+            if show then tex:Show() else tex:Hide() end
+        end
+        for _, tex in ipairs(lines.h) do
+            if show then tex:Show() else tex:Hide() end
+        end
+    end
+
+end, 342)
+
+
+======================================================================
+ FILE: Field/Cells/Create.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Cells / Create
+-- Одна логика: сетка 10×10 ЛИНИЯМИ (20 текстур), а не 100 клетками.
+--
+--   self.gridLines = {
+--       v = { [1..COLS+1] = texture },   -- вертикальные линии
+--       h = { [1..ROWS+1] = texture },   -- горизонтальные линии
+--   }
+--   self._pressTex  = texture          -- одна текстура «вдавливания» клетки
+--
+-- Слои:
+--   линии  ARTWORK sublevel 4   (видимый серый 0.5 — контраст и на чёрной
+--                                подложке, и на фоне мира)
+--   press  OVERLAY sublevel 5   (как было)
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local COLS, ROWS = CONST.COLS, CONST.ROWS
+
+    local LINE_COLOR  = { 0.5, 0.5, 0.5, 1 }
+    local PRESS_ALPHA = 0.35
+
+    function QuestsField:CreateCells()
+        if self.gridLines then return self.gridLines end
+
+        local f = self.frame
+        if not f then return nil end
+
+        local lines = { v = {}, h = {} }
+
+        -- Вертикальные линии: COLS + 1
+        for i = 1, COLS + 1 do
+            local tex = f:CreateTexture(nil, "ARTWORK", nil, 4)
+            tex:SetTexture("Interface\\Buttons\\WHITE8x8")
+            tex:SetVertexColor(LINE_COLOR[1], LINE_COLOR[2], LINE_COLOR[3], LINE_COLOR[4])
+            tex:SetWidth(1)
+            tex:Hide()
+            lines.v[i] = tex
+        end
+
+        -- Горизонтальные линии: ROWS + 1
+        for i = 1, ROWS + 1 do
+            local tex = f:CreateTexture(nil, "ARTWORK", nil, 4)
+            tex:SetTexture("Interface\\Buttons\\WHITE8x8")
+            tex:SetVertexColor(LINE_COLOR[1], LINE_COLOR[2], LINE_COLOR[3], LINE_COLOR[4])
+            tex:SetHeight(1)
+            tex:Hide()
+            lines.h[i] = tex
+        end
+
+        -- «Вдавливание» клетки при клике — одна текстура, не 100
+        local press = f:CreateTexture(nil, "OVERLAY", nil, 5)
+        press:SetTexture("Interface\\Buttons\\WHITE8x8")
+        press:SetVertexColor(0, 0, 0, PRESS_ALPHA)
+        press:Hide()
+
+        self.gridLines = lines
+        self._pressTex = press
+
+        return lines
+    end
+
+end, 320)
+
+
+======================================================================
+ FILE: Field/Cells/Reflow/Horizontal.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Cells / Reflow / Horizontal
+-- Одна логика: раскладка горизонтальных линий сетки.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local ROWS         = CONST.ROWS
+    local CELL_GAP     = CONST.CELL_GAP
+    local GRID_PADDING = CONST.GRID_PADDING
+
+    function QuestsField:ReflowHorizontalLines(f, cellH, gridW)
+        local lines = self.gridLines
+        if not lines or not lines.h then return end
+
+        for j = 1, ROWS + 1 do
+            local tex = lines.h[j]
+            if tex then
+                local y = GRID_PADDING + (j - 1) * (cellH + CELL_GAP)
+                tex:ClearAllPoints()
+                tex:SetPoint("BOTTOMLEFT",  f, "BOTTOMLEFT", GRID_PADDING,         y)
+                tex:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", GRID_PADDING + gridW, y)
+                tex:SetHeight(1)
+                tex:Show()
+            end
+        end
+    end
+
+end, 332)
+
+
+======================================================================
+ FILE: Field/Cells/Reflow/Refresh.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Cells / Reflow / Refresh
+-- Одна логика: оркестрация раскладки сетки (вертикальные + горизонтальные).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local COLS         = CONST.COLS
+    local ROWS         = CONST.ROWS
+    local CELL_GAP     = CONST.CELL_GAP
+    local GRID_PADDING = CONST.GRID_PADDING
+
+    function QuestsField:ReflowCells()
+        local f = self.frame
+        if not f then return end
+
+        local lines = self.gridLines
+        if not lines then return end
+
+        local fw, fh = f:GetWidth(), f:GetHeight()
+
+        local cellW = (fw - GRID_PADDING * 2 - (COLS - 1) * CELL_GAP) / COLS
+        local cellH = (fh - GRID_PADDING * 2 - (ROWS - 1) * CELL_GAP) / ROWS
+
+        local gridW = fw - GRID_PADDING * 2
+        local gridH = fh - GRID_PADDING * 2
+
+        -- Вызов вертикалей и горизонталей
+        self:ReflowVerticalLines(f, cellW, gridH)
+        self:ReflowHorizontalLines(f, cellH, gridW)
+    end
+
+end, 333)
+
+
+======================================================================
+ FILE: Field/Cells/Reflow/Vertical.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Cells / Reflow / Vertical
+-- Одна логика: раскладка вертикальных линий сетки.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local COLS         = CONST.COLS
+    local CELL_GAP     = CONST.CELL_GAP
+    local GRID_PADDING = CONST.GRID_PADDING
+
+    function QuestsField:ReflowVerticalLines(f, cellW, gridH)
+        local lines = self.gridLines
+        if not lines or not lines.v then return end
+
+        for i = 1, COLS + 1 do
+            local tex = lines.v[i]
+            if tex then
+                local x = GRID_PADDING + (i - 1) * (cellW + CELL_GAP)
+                tex:ClearAllPoints()
+                tex:SetPoint("TOPLEFT",     f, "BOTTOMLEFT", x, GRID_PADDING + gridH)
+                tex:SetPoint("BOTTOMLEFT",  f, "BOTTOMLEFT", x, GRID_PADDING)
+                tex:SetWidth(1)
+                tex:Show()
+            end
+        end
+    end
+
+end, 331)
+
+
+======================================================================
+ FILE: Field/Close/Button.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Close / Button
+-- Одна логика: крестик в правом верхнем углу поля.
+--
+--   QuestsField:CreateCloseButton()  -- создать (один раз)
+--
+-- UIPanelCloseButton, SetSize(32,32), TOPRIGHT (-2, -2).
+-- SetAlpha(0.01) в покое, 1 при наведении.
+-- OnClick → self:Hide().
+-- SetFrameLevel(self.frame:GetFrameLevel() + 30) — выше подложки.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:CreateCloseButton()
+        if self.closeBtn then return self.closeBtn end
+
+        local f = self.frame
+        if not f then return nil end
+
+        local btn = CreateFrame("Button", "NSQC4FieldClose", f, "UIPanelCloseButton")
+        btn:SetSize(32, 32)
+        btn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+        btn:SetFrameLevel(f:GetFrameLevel() + 30)
+        btn:SetAlpha(0.01)
+
+        btn:SetScript("OnEnter", function(self2) self2:SetAlpha(1) end)
+        btn:SetScript("OnLeave", function(self2) self2:SetAlpha(0.01) end)
+        btn:SetScript("OnClick", function()
+            self:Hide()
+        end)
+
+        self.closeBtn = btn
+        return btn
+    end
+
+end, 430)
+
+
+======================================================================
+ FILE: Field/Const.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Const
+-- Одна логика: константы поля. Никаких функций.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    NSQC4.QuestsFieldConst = {
+        COLS           = 10,
+        ROWS           = 10,
+        CELL_GAP       = 0,
+        GRID_PADDING   = 40,
+        DEFAULT_CELL   = 32,
+        MIN_CELL       = 10,
+        MAX_CELL       = 128,
+        SAVE_KEY       = "questsField",
+        SCREEN_PERCENT = 0.9,
+    }
+
+end, 160)
+
+
+======================================================================
+ FILE: Field/Core/Class.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Core / Class
+-- Мини-система классов. Одна логика: создание класса по прототипу.
+--
+--   local MyClass = NSQC4.Class()          -- без родителя
+--   local MyClass = NSQC4.Class(Parent)    -- с родителем
+--
+--   local obj = MyClass.new(...)           -- создаёт, зовёт obj:Init(...)
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    function NSQC4.Class(parent)
+        local c = {}
+        c.__index = c
+
+        if parent then
+            setmetatable(c, { __index = parent })
+        end
+
+        function c.new(...)
+            local o = setmetatable({}, c)
+            if o.Init then
+                o:Init(...)
+            end
+            return o
+        end
+
+        return c
+    end
+
+end, 150)
+
+
+======================================================================
+ FILE: Field/Core/Instance/Create.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Core / Instance / Create
+-- Одна логика: создание экземпляра поля.
+--
+-- Вызывается ПОСЛЕ Init.lua (вес 280 → 281), когда QuestsFieldClass
+-- уже объявлен.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then
+        print("|cffff0000[NSQC4]|r Instance/Create: QuestsFieldClass не создан.")
+        return
+    end
+
+    NSQC4.Field = QuestsField.new()
+
+end, 281)
+
+
+======================================================================
+ FILE: Field/Core/Storage/Defaults.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Core / Storage / Defaults
+-- Одна логика: значения по умолчанию для поля.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    -- Дефолтные значения (если в NSDB ничего нет)
+    QuestsField.StorageDefaults = {
+        borderVisible = true,
+        borderless    = false,
+        cellSize      = nil,   -- nil = использовать DEFAULT_CELL из Const
+        x             = nil,   -- nil = CENTER
+        y             = nil,
+    }
+
+    -- Хелпер: получить дефолт по ключу
+    function QuestsField:GetDefault(key)
+        local d = self.StorageDefaults
+        return d and d[key] or nil
+    end
+
+end, 291)
+
+
+======================================================================
+ FILE: Field/Core/Storage/Load.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Core / Storage / Load
+-- Одна логика: NSDB → self.saved + self.*
+--
+-- Читает только. Ничего не пишет.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then
+        print("|cffff0000[NSQC4]|r Storage/Load: NSDB не загружен.")
+        return
+    end
+
+    local SCOPE = "field"
+
+    function QuestsField:Load()
+        -- borderVisible: default = true
+        local borderVisible = NSDB:Get(SCOPE, "borderVisible")
+        if borderVisible == nil then
+            borderVisible = self:GetDefault("borderVisible")
+        else
+            borderVisible = borderVisible and true or false
+        end
+
+        -- borderless: default = false
+        local borderless = NSDB:Get(SCOPE, "borderless")
+        if borderless == nil then
+            borderless = self:GetDefault("borderless")
+        else
+            borderless = borderless and true or false
+        end
+
+        self.saved = {
+            x             = NSDB:Get(SCOPE, "x"),
+            y             = NSDB:Get(SCOPE, "y"),
+            cellSize      = NSDB:Get(SCOPE, "cellSize"),
+            borderless    = borderless,
+            borderVisible = borderVisible,
+        }
+
+        self.borderless    = self.saved.borderless
+        self.borderVisible = self.saved.borderVisible
+
+        return self.saved
+    end
+
+end, 292)
+
+
+======================================================================
+ FILE: Field/Core/Storage/Save.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Core / Storage / Save
+-- Одна логика: self.* → NSDB
+--
+-- Пишет только. Ничего не читает.
+--
+-- Сохраняет:
+--   x, y           — позиция BOTTOMLEFT (если frame есть)
+--   cellSize       — размер клетки (если есть)
+--
+-- НЕ сохраняет флаги borderVisible/borderless — их пишут
+-- SetBorderVisible / SetBorderless в момент изменения.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then
+        print("|cffff0000[NSQC4]|r Storage/Save: NSDB не загружен.")
+        return
+    end
+
+    local SCOPE = "field"
+
+    function QuestsField:Save()
+        -- Геометрия
+        if self.frame then
+            local x = self.frame:GetLeft()
+            local y = self.frame:GetBottom()
+            NSDB:Set(SCOPE, "x", x)
+            NSDB:Set(SCOPE, "y", y)
+        end
+
+        -- Размер клетки
+        if self.cellSize then
+            NSDB:Set(SCOPE, "cellSize", self.cellSize)
+        end
+
+        -- НЕ сохраняем borderless/borderVisible здесь.
+        -- См. Border/Visible.lua и Cells/Border.lua.
+    end
+
+    -- ========================================================================
+    -- Отдельные сеттеры для флагов, которые сами себя сохраняют.
+    -- (На случай, если кто-то захочет менять флаг в обход SetBorderVisible.)
+    -- ========================================================================
+    function QuestsField:SaveFlag(key, value)
+        if not key then return end
+        NSDB:Set(SCOPE, key, value and true or false)
+    end
+
+end, 293)
+
+
+======================================================================
+ FILE: Field/Frame/Create.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Frame / Create
+-- Одна логика: создание главного frame поля.
+--
+-- Читает: QuestsFieldConst, self.saved.
+-- Пишет:  self.frame, self.cellSize.
+--
+-- ФОН НЕ создаётся здесь — его рисует Border/Backdrop.lua
+-- (текстура BACKGROUND sublevel -1, ниже сетки/кнопок/свитчеров).
+--
+-- ОТЛАДКА: [FRAME]. Отключить — FRAME_DEBUG = false.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local FRAME_DEBUG = true
+    local function dbg(...)
+        if FRAME_DEBUG then print("|cffffaa00[FRAME]|r", ...) end
+    end
+
+    local COLS, ROWS     = CONST.COLS, CONST.ROWS
+    local CELL_GAP       = CONST.CELL_GAP
+    local GRID_PADDING   = CONST.GRID_PADDING
+    local DEFAULT_CELL   = CONST.DEFAULT_CELL
+    local MIN_CELL       = CONST.MIN_CELL
+    local MAX_CELL       = CONST.MAX_CELL
+    local SCREEN_PERCENT = CONST.SCREEN_PERCENT or 0.9
+
+    -- ========================================================================
+    -- FrameSizeForCell — размер frame по cellSize. Чистая функция.
+    -- ========================================================================
+    local function FrameSizeForCell(cs)
+        return cs * COLS + (COLS - 1) * CELL_GAP + GRID_PADDING * 2,
+               cs * ROWS + (ROWS - 1) * CELL_GAP + GRID_PADDING * 2
+    end
+    QuestsField._FrameSizeForCell = FrameSizeForCell
+
+    -- ========================================================================
+    -- MaxCellForScreen — предел cellSize по экрану (90% узкой стороны).
+    -- ========================================================================
+    function QuestsField:MaxCellForScreen()
+        local uiW = (UIParent and UIParent:GetWidth())  or 0
+        local uiH = (UIParent and UIParent:GetHeight()) or 0
+        local minSide = math.min(uiW, uiH)
+        if minSide <= 0 then return MAX_CELL end
+
+        local maxSide = minSide * SCREEN_PERCENT
+        local byW = (maxSide - (COLS - 1) * CELL_GAP) / COLS
+        local byH = (maxSide - (ROWS - 1) * CELL_GAP) / ROWS
+        local maxFromScreen = math.floor(math.min(byW, byH))
+
+        if maxFromScreen < MIN_CELL then maxFromScreen = MIN_CELL end
+        return math.min(MAX_CELL, maxFromScreen)
+    end
+
+    -- ========================================================================
+    -- CreateFrame
+    -- ========================================================================
+    function QuestsField:CreateFrame()
+        if self.frame then
+            dbg("frame уже существует, возвращаю")
+            return self.frame
+        end
+
+        if not self.saved then self:Load() end
+        local saved = self.saved or {}
+
+        local effMaxCell = self:MaxCellForScreen()
+
+        local cs = math.floor((saved.cellSize or DEFAULT_CELL) + 0.5)
+        if cs < MIN_CELL then cs = MIN_CELL end
+        if cs > effMaxCell then cs = effMaxCell end
+
+        self.cellSize = cs
+
+        local w0, h0 = FrameSizeForCell(cs)
+
+        dbg(string.format("создаю frame: cs=%d w=%d h=%d", cs, w0, h0))
+
+        local f = CreateFrame("Frame", "NSQC4FieldFrame", UIParent)
+        self.frame = f
+        f:SetFrameStrata("MEDIUM")
+        f:SetMovable(true)
+        f:SetClampedToScreen(false)
+        f:SetSize(w0, h0)
+
+        -- ВАЖНО: фон НЕ создаётся здесь.
+        -- Фон рисует Border/Backdrop.lua:
+        --   local tex = f:CreateTexture(nil, "BACKGROUND", nil, -1)
+        --   tex:SetAllPoints(f)
+        --   tex:SetVertexColor(0, 0, 0, 0.85)
+        -- sublevel -1 — ниже сетки (BACKGROUND, sublevel 1),
+        -- кнопок (OVERLAY, 10) и свитчеров (OVERLAY, 11).
+
+        f:EnableMouse(false)
+
+        if saved.x and saved.y then
+            f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", saved.x, saved.y)
+            dbg(string.format("позиция из saved: %s, %s", tostring(saved.x), tostring(saved.y)))
+        else
+            f:SetPoint("CENTER")
+            dbg("позиция: CENTER (по умолчанию)")
+        end
+
+        f:Hide()
+        dbg("frame создан и скрыт")
+        return f
+    end
+
+end, 300)
+
+
+======================================================================
+ FILE: Field/Frame/Mouse/Cursor.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Frame / Mouse / Cursor
+-- Одна логика: координаты курсора в системе frame.
+--
+--   CursorInFrame() → x, y | nil
+--     x, y — пиксели от BOTTOMLEFT frame (0,0)
+--     nil  — если frame не создан или не имеет геометрии
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:CursorInFrame()
+        local f = self.frame
+        if not f then return nil end
+        local scale = UIParent:GetEffectiveScale()
+        local cx, cy = GetCursorPosition()
+        cx, cy = cx / scale, cy / scale
+        local left, bottom = f:GetLeft(), f:GetBottom()
+        if not left or not bottom then return nil end
+        return cx - left, cy - bottom
+    end
+
+end, 391)
+
+
+======================================================================
+ FILE: Field/Frame/Mouse/Dispatch.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Frame / Mouse / Dispatch
+-- Одна логика: передача события всем зарегистрированным обработчикам
+-- по цепочке, пока кто-то не вернёт true (поглотил).
+--
+--   Dispatch(self, button, event)
+--     button — "LeftButton" | "RightButton" | "MiddleButton" | "WheelUp" | "WheelDown"
+--     event  — "down" | "up" | "wheel"
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:DispatchMouse(button, event)
+        local x, y = self:CursorInFrame()
+        if not x then return end
+        local handlers = self._mouseHandlers
+        if not handlers then return end
+        for _, fn in ipairs(handlers) do
+            if fn(x, y, button, event) then return end
+        end
+    end
+
+end, 392)
+
+
+======================================================================
+ FILE: Field/Frame/Mouse/Register.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Frame / Mouse / Register
+-- Одна логика: API регистрации обработчиков мыши.
+--
+--   self:AddMouseHandler(fn)   -- fn(x, y, button, event) → true, если поглотил
+--
+--   x, y   — координаты курсора в системе frame (BOTTOMLEFT = 0,0)
+--   button — "LeftButton" | "RightButton" | "MiddleButton"
+--   event  — "down" | "up" | "wheel"
+--
+-- Возврат true — событие поглощено, следующие обработчики не зовутся.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:AddMouseHandler(fn)
+        if type(fn) ~= "function" then return end
+        self._mouseHandlers = self._mouseHandlers or {}
+        self._mouseHandlers[#self._mouseHandlers + 1] = fn
+    end
+
+end, 390)
+
+
+======================================================================
+ FILE: Field/Frame/Mouse/Setup.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Frame / Mouse / Setup
+-- Одна логика: навесить скрипты OnMouseDown / OnMouseUp / OnMouseWheel
+-- на frame. Все они сводятся к DispatchMouse.
+--
+-- Зависит от: Register.lua (уже создан API), Cursor.lua, Dispatch.lua.
+-- Не создаёт frame — его создаёт Frame/Create.lua.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:SetupMouse()
+        local f = self.frame
+        if not f then return end
+
+        f:EnableMouse(true)
+        f:EnableMouseWheel(true)
+
+        f:SetScript("OnMouseDown", function(_, button)
+            self:DispatchMouse(button, "down")
+        end)
+
+        f:SetScript("OnMouseUp", function(_, button)
+            self:DispatchMouse(button, "up")
+        end)
+
+        f:SetScript("OnMouseWheel", function(_, delta)
+            self:DispatchMouse(delta > 0 and "WheelUp" or "WheelDown", "wheel")
+        end)
+    end
+
+end, 393)
+
+
+======================================================================
+ FILE: Field/Frame/Show.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Frame / Show
+-- Одна логика: Show / Hide / Toggle.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:Show()
+        if not self.frame then self:CreateFrame() end
+        if not self.frame then return end
+        self.frame:Show()
+    end
+
+    function QuestsField:Hide()
+        if self.frame then self.frame:Hide() end
+    end
+
+    function QuestsField:Toggle()
+        if not self.frame then
+            self:Show()
+            return
+        end
+        if self.frame:IsShown() then
+            self:Hide()
+        else
+            self:Show()
+        end
+    end
+
+end, 310)
+
+
+======================================================================
+ FILE: Field/Init.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Init
+-- Одна логика: создание класса QuestsFieldClass.
+-- НЕ создаёт экземпляр — это делает Core/Instance/Create.lua.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.Class()
+    NSQC4.QuestsFieldClass = QuestsField
+
+    function QuestsField:Init()
+        self.frame         = nil
+        self.cells         = {}
+        self.cellSize      = nil
+        self.saved         = nil
+        self.borderless    = false
+        self.borderVisible = true
+        self.backdrop      = nil
+        self.closeBtn      = nil
+        self.resizeHandle  = nil
+        self.floorUpBtn    = nil
+        self.floorDownBtn  = nil
+        self.onFloorUp     = nil
+        self.onFloorDown   = nil
+    end
+
+end, 280)
+
+
+======================================================================
+ FILE: Field/Resize/Apply.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Resize / Apply
+-- Одна логика: вычислить cellSize по позиции мыши и применить.
+--
+--   QuestsField:ApplyResize(cursorX, cursorY, anchorL, anchorT) → true | false
+--
+--   anchorL, anchorT — координаты левого-верхнего угла frame в момент
+--     OnMouseDown (запоминает Handle.lua).
+--   cursorX, cursorY — текущая позиция мыши (в координатах UIParent).
+--
+--   rawW = cursorX - anchorL
+--   rawH = anchorT - cursorY
+--   csX  = (rawW - (COLS-1)*GAP - 2*PAD) / COLS
+--   csY  = (rawH - (ROWS-1)*GAP - 2*PAD) / ROWS
+--   cs   = max(csX, csY)  (по большей стороне — тянем пропорционально)
+--   → Resize(cs)
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local COLS, ROWS   = CONST.COLS, CONST.ROWS
+    local CELL_GAP     = CONST.CELL_GAP
+    local GRID_PADDING = CONST.GRID_PADDING
+
+    function QuestsField:ApplyResize(cursorX, cursorY, anchorL, anchorT)
+        if not cursorX or not cursorY or not anchorL or not anchorT then
+            return false
+        end
+
+        local rawW = cursorX - anchorL
+        local rawH = anchorT - cursorY
+
+        local csX = (rawW - (COLS - 1) * CELL_GAP - GRID_PADDING * 2) / COLS
+        local csY = (rawH - (ROWS - 1) * CELL_GAP - GRID_PADDING * 2) / ROWS
+        local cs  = math.max(csX, csY)
+
+        return self:Resize(cs)
+    end
+
+end, 410)
+
+
+======================================================================
+ FILE: Field/Resize/Handle.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Resize / Handle
+-- Одна логика: хэндл 16×16 в правом нижнем углу поля.
+--
+--   QuestsField:CreateResizeHandle()  -- создать (один раз)
+--
+--   OnMouseDown (ЛКМ) — запомнить anchorL = frame:GetLeft(),
+--                       anchorT = frame:GetTop(), начать OnUpdate.
+--   OnUpdate — если ЛКМ отпущена: снять OnUpdate, Save().
+--              иначе: GetCursorPosition / scale → ApplyResize(cx, cy, aL, aT).
+--
+-- Текстуры: UI-ChatIM-SizeGrabber-Up/Down/Highlight.
+-- SetFrameLevel(self.frame:GetFrameLevel() + 30) — выше подложки и клеток.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:CreateResizeHandle()
+        if self.resizeHandle then return self.resizeHandle end
+
+        local f = self.frame
+        if not f then return nil end
+
+        local h = CreateFrame("Button", "NSQC4FieldResize", f)
+        h:SetSize(16, 16)
+        h:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 4, -4)
+        h:SetFrameLevel(f:GetFrameLevel() + 30)
+        h:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+        h:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+        h:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+        h:EnableMouse(true)
+
+        local anchorL, anchorT
+
+        h:SetScript("OnMouseDown", function(_, button)
+            if button ~= "LeftButton" then return end
+            anchorL = f:GetLeft()
+            anchorT = f:GetTop()
+
+            h:SetScript("OnUpdate", function()
+                if not IsMouseButtonDown("LeftButton") then
+                    h:SetScript("OnUpdate", nil)
+                    self:Save()
+                    return
+                end
+                local scale = UIParent:GetEffectiveScale()
+                local cx, cy = GetCursorPosition()
+                cx, cy = cx / scale, cy / scale
+                self:ApplyResize(cx, cy, anchorL, anchorT)
+            end)
+        end)
+
+        h:SetScript("OnHide", function(self2)
+            self2:SetScript("OnUpdate", nil)
+        end)
+
+        self.resizeHandle = h
+        return h
+    end
+
+end, 420)
+
+
+======================================================================
+ FILE: Field/Resize/Resize/Apply.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Resize / Resize / Apply
+-- Одна логика: перерисовка всех элементов под новый размер.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:ApplyNewSize()
+        -- 1. Сетка
+        if self.ReflowCells then self:ReflowCells() end
+
+        -- 2. Кнопки панелей
+        if self.RefreshAllButtons then self:RefreshAllButtons() end
+
+        -- 3. Свитчеры
+        if self.RefreshSwitchers then self:RefreshSwitchers() end
+
+        -- 4. Якоря подложки (если есть)
+        if self.ApplyBorderAnchors then self:ApplyBorderAnchors() end
+    end
+
+end, 402)
+
+
+======================================================================
+ FILE: Field/Resize/Resize/Refresh.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Resize / Resize / Refresh
+-- Одна логика: оркестрация изменения размера.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:Resize(cs)
+        local changed = self:SetCellSize(cs)
+        if not changed then
+            -- Размер не изменился — но всё равно вернём true (успех)
+            -- или false? Для совместимости вернём true, если cellSize валиден.
+            -- Но если cellSize невалиден, SetCellSize вернёт false.
+            return self.cellSize ~= nil
+        end
+
+        self:ApplyNewSize()
+        self:Save()
+        return true
+    end
+
+end, 403)
+
+
+======================================================================
+ FILE: Field/Resize/Resize/Size.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Resize / Resize / Size
+-- Одна логика: применение нового cellSize к frame (только геометрия).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local MIN_CELL = CONST.MIN_CELL
+
+    -- Устанавливает cellSize и меняет размер frame.
+    -- Возвращает true, если размер реально изменился.
+    function QuestsField:SetCellSize(cs)
+        cs = tonumber(cs)
+        if not cs then return false end
+
+        local effMax = self:MaxCellForScreen()
+        if cs < MIN_CELL then cs = MIN_CELL end
+        if cs > effMax then cs = effMax end
+        cs = math.floor(cs + 0.5)
+
+        if cs == self.cellSize then return false end
+
+        self.cellSize = cs
+
+        if self.frame and self._FrameSizeForCell then
+            local w, h = self._FrameSizeForCell(cs)
+            self.frame:SetSize(w, h)
+        end
+
+        return true
+    end
+
+end, 401)
+
+
+======================================================================
+ FILE: Field/Settings/Content.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Settings / Content
+-- Один раздел окна настроек: заголовок + кнопки сброса.
+--
+-- НЕ реализует мышь окна (UI/Window/API/Mouse/*).
+-- НЕ реализует хит-тест кнопок (UI/Window/API/Buttons/Hit.lua).
+-- НЕ перехватывает W:Register.
+--
+-- Кнопки добавляются через W:AddButton (583).
+-- Мышь и хит-тест навешиваются в UI/Window/API/Create.lua (491)
+-- автоматически после создания окна.
+-- ============================================================================
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    -- 1) Заголовок раздела
+    W:RegisterLabel("settings", 1, "Настройки", nil, { align = "CENTER" })
+
+    -- 2) Сброс положения
+    W:AddButton("settings", 2, "Сбросить положение", function()
+        local field = NSQC4.Field
+        local NSDB  = NSQC4.NSDB
+        if not field or not NSDB then return end
+
+        NSDB:Delete("field", "x")
+        NSDB:Delete("field", "y")
+
+        if field.frame then
+            field.frame:ClearAllPoints()
+            field.frame:SetPoint("CENTER")
+            field:Save()
+        end
+    end)
+
+    -- 3) Сброс размера
+    W:AddButton("settings", 3, "Сбросить размер", function()
+        local field = NSQC4.Field
+        local NSDB  = NSQC4.NSDB
+        if not field or not NSDB then return end
+
+        NSDB:Delete("field", "cellSize")
+
+        if field.Resize then
+            field:Resize(32)
+        end
+    end)
+end, 580)
+
+
+======================================================================
+ FILE: Field/Settings/Init.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Settings / Init
+-- Одна логика: регистрация кнопки «Настройки» на панели LEFT.
+--
+-- НЕ создаёт окно, НЕ регистрирует контент, НЕ реализует мышь окна.
+-- Мышь окна — в UI/Window/API/Mouse/*:
+--   W:SetupWindowMouse(win)          (497)
+--   W:AddWindowMouseHandler(win, fn) (494)
+-- ============================================================================
+NSQC4.RegisterModule("quests", function()
+    local QuestsField = NSQC4.QuestsFieldClass
+    local W           = NSQC4.FieldWindow
+    if not QuestsField or not W then return end
+
+    local field = NSQC4.Field
+    if not field then return end
+
+    field:RegisterButton(
+        "LEFT", 1, 1,
+        "Interface\\Icons\\INV_Misc_Gear_01",
+        function(button)
+            if button ~= "LeftButton" then return end
+
+            W:Register({
+                id     = "settings",
+                side   = "LEFT",
+                width  = 260,
+                height = "FIELD",
+            })
+
+            local win = W["settings"]
+            if win and W.SetupWindowMouse then
+                W:SetupWindowMouse(win)
+            end
+
+            W:Toggle("settings")
+        end,
+        {
+            tooltip = "Настройки поля",
+            color   = { 1, 0.82, 0, 1 },
+            visible = 1,
+        }
+    )
+end, 570)
+
+
+======================================================================
+ FILE: Field/Settings/Radio.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Settings / Radio
+-- Один раздел окна настроек: радиогруппа видимости кнопки настроек.
+--
+-- Порядок в окне — ТОЛЬКО по индексу (LayoutWindow сортирует по нему):
+--   4) Лейбл «Настройки кнопок» (CENTER)
+--   5) Лейбл-подпись «Кнопка "Настройки":» (CENTER)
+--   6) RadioGroup «settingsVisibility» (CENTER, HORIZONTAL):
+--        1 — Видима всегда
+--        2 — При прозрачной панели (borderVisible = false)
+--        3 — При непрозрачной панели (borderVisible = true)
+--
+-- Значение синхронизируется с NSDB:buttons → "LEFT:1:1" → opts.visible.
+-- При смене — RefreshAllButtons().
+--
+-- Синхронизация при открытии окна — через W:RegisterOnShow (491),
+-- БЕЗ перехвата W.Show / W.Toggle.
+-- ============================================================================
+NSQC4.RegisterModule("quests", function()
+    local W    = NSQC4.FieldWindow
+    local NSDB = NSQC4.NSDB
+    if not W or not NSDB then return end
+
+    local field = NSQC4.Field
+    if not field then return end
+
+    local KEY = "LEFT:1:1"
+
+    local function GetMode()
+        local data = NSDB:Get("buttons", KEY)
+        if data and data.opts and data.opts.visible then
+            return data.opts.visible
+        end
+        return 1
+    end
+
+    local function SetMode(value)
+        local data = NSDB:Get("buttons", KEY)
+        if not data then return end
+        data.opts = data.opts or {}
+        data.opts.visible = value
+        NSDB:Set("buttons", KEY, data)
+        if field.RefreshAllButtons then field:RefreshAllButtons() end
+    end
+
+    local function Sync()
+        if not W["settings"] then return end
+
+        if W.EnsureRadioGroup then
+            W:EnsureRadioGroup("settings", "settingsVisibility")
+        end
+        if W.LayoutWindow then
+            W:LayoutWindow("settings")
+        end
+
+        W:SetRadioValue("settings", "settingsVisibility", GetMode())
+    end
+
+    -- 4) Заголовок раздела
+    W:RegisterLabel("settings", 4, "Настройки кнопок", nil, { align = "CENTER" })
+
+    -- 5) Подпись
+    W:RegisterLabel("settings", 5, 'Кнопка "Настройки":', nil, { align = "CENTER" })
+
+    -- 6) Радиогруппа — три значения, текст в tooltip
+    W:RegisterRadioGroup(
+        "settings", 6,
+        "settingsVisibility",
+        {
+            { value = 1, tooltip = "Видима всегда" },
+            { value = 2, tooltip = "При прозрачной панели" },
+            { value = 3, tooltip = "При непрозрачной панели" },
+        },
+        SetMode,
+        { align = "CENTER", direction = "HORIZONTAL" }
+    )
+
+    -- Если окно уже создано — синхронизировать сразу.
+    if W["settings"] then Sync() end
+
+    -- Иначе — отложить до создания окна.
+    if W.RegisterOnShow then
+        W:RegisterOnShow("settings", Sync)
+    end
+end, 590)
+
+
+======================================================================
+ FILE: Field/Switcher/Click/Action.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Switcher / Click / Action
+-- Одна логика: переключение панели по клику (ЛКМ вперёд, ПКМ назад).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:OnSwitcherClick(sw, button)
+        if not sw then return end
+
+        if button == "LeftButton" then
+            self:SwitchPanel(sw.side, 1)
+        elseif button == "RightButton" then
+            self:SwitchPanel(sw.side, -1)
+        end
+
+        if self.RefreshSwitchers  then self:RefreshSwitchers()  end
+        if self.RefreshAllButtons then self:RefreshAllButtons() end
+    end
+
+end, 612)
+
+
+======================================================================
+ FILE: Field/Switcher/Click/Hit.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Switcher / Click / Hit
+-- Одна логика: хит-тест свитчеров (попадание курсора).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    local FIRST_CELL = {
+        TOP    = 91,
+        RIGHT  = 100,
+        LEFT   = 91,
+        BOTTOM = 1,
+    }
+
+    function QuestsField:HitSwitcher(x, y)
+        local list = self._switchers
+        if not list then return nil end
+
+        local bs = self:GetButtonSize()
+
+        for _, rec in ipairs(list) do
+            if rec.texture:IsShown() then
+                local cx, cy = self:PanelButtonXY(rec.side, FIRST_CELL[rec.side])
+                if cx and x >= cx - bs/2 and x <= cx + bs/2
+                       and y >= cy - bs/2 and y <= cy + bs/2 then
+                    return rec
+                end
+            end
+        end
+
+        return nil
+    end
+
+end, 611)
+
+
+======================================================================
+ FILE: Field/Switcher/Click/Tooltip.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Switcher / Click / Tooltip
+-- Одна логика: показ/скрытие тултипа свитчера по СКМ.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:ToggleTooltipSwitcher(sw)
+        if not sw then return end
+
+        if self._tooltipTarget == sw then
+            self._tooltipTarget = nil
+            GameTooltip:Hide()
+            return
+        end
+
+        self._tooltipTarget = sw
+
+        local tip = sw.settings and sw.settings.tooltip
+        if tip and self.frame then
+            GameTooltip:SetOwner(self.frame, "ANCHOR_CURSOR")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine(tip, 1, 1, 1, true)
+            GameTooltip:Show()
+        end
+    end
+
+end, 613)
+
+
+======================================================================
+ FILE: Field/Switcher/Draw/Position.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Switcher / Draw / Position
+-- Одна логика: установка позиции и размера свитчера.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    local FIRST_CELL = {
+        TOP    = 91,
+        RIGHT  = 100,
+        LEFT   = 91,
+        BOTTOM = 1,
+    }
+
+    function QuestsField:PositionSwitcher(rec)
+        local f = self.frame
+        if not f then return false end
+
+        local cx, cy = self:PanelButtonXY(rec.side, FIRST_CELL[rec.side])
+        if not cx then return false end
+
+        rec.texture:ClearAllPoints()
+        rec.texture:SetPoint("CENTER", f, "BOTTOMLEFT", cx, cy)
+
+        if not self:IsPressed(rec.texture) then
+            local bs = self:GetButtonSize()
+            rec.texture:SetSize(bs, bs)
+        end
+
+        return true
+    end
+
+end, 612)
+
+
+======================================================================
+ FILE: Field/Switcher/Draw/Refresh.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Switcher / Draw / Refresh
+-- Одна логика: оркестрация отрисовки свитчеров.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:RefreshSwitchers()
+        local list = self._switchers
+        if not list then return end
+
+        local f = self.frame
+        if not f then return end
+
+        for _, rec in ipairs(list) do
+            if self:ShouldShowSwitcher(rec) then
+                if self:PositionSwitcher(rec) then
+                    rec.texture:Show()
+                else
+                    rec.texture:Hide()
+                end
+            else
+                rec.texture:Hide()
+            end
+        end
+    end
+
+end, 613)
+
+
+======================================================================
+ FILE: Field/Switcher/Draw/Visible.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Switcher / Draw / Visible
+-- Одна логика: вычисление видимости свитчера.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:ShouldShowSwitcher(rec)
+        local side = rec.side
+        local v    = (rec.settings and rec.settings.visible) or 1
+
+        local visibleNow = true
+        if v == 2 then
+            visibleNow = (self.borderVisible == true)
+        elseif v == 3 then
+            visibleNow = (self.borderVisible == false)
+        end
+
+        -- Скрываем, если на текущей панели стороны нет кнопок
+        if visibleNow and not self:HasPanelButtons(side) then
+            visibleNow = false
+        end
+
+        return visibleNow
+    end
+
+end, 611)
+
+
+======================================================================
+ FILE: Field/Switcher/Init.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Switcher / Init
+-- Одна логика: создание свитчеров панелей.
+-- БЕЗ таймеров, без OnUpdate.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local NSDB        = NSQC4.NSDB
+
+    if not QuestsField then return end
+    if not NSDB then return end
+
+    local SCOPE       = "switchers"
+    local SWITCH_SLOT = 1
+    local SIDES       = { "TOP", "BOTTOM", "LEFT", "RIGHT" }
+
+    local function Key(side)
+        return side .. ":" .. SWITCH_SLOT
+    end
+
+    local function Defaults(side)
+        return {
+            icon    = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up",
+            color   = { 1, 1, 1, 1 },
+            press   = 2,
+            visible = 1,
+            tooltip = "Панель " .. side .. ": ЛКМ вперёд, ПКМ назад",
+        }
+    end
+
+    local function Ensure(side)
+        local key = Key(side)
+        local existing = NSDB:Get(SCOPE, key)
+        if existing then return existing end
+        local defaults = Defaults(side)
+        NSDB:Set(SCOPE, key, defaults)
+        return defaults
+    end
+
+    function QuestsField:HasPanelButtons(side)
+        local buttons = NSDB:Table("buttons")
+        if not buttons then return false end
+        local cur = self:GetPanelIndex(side)
+        for _, data in pairs(buttons) do
+            if data.side == side and data.panelIndex == cur then
+                return true
+            end
+        end
+        return false
+    end
+
+    function QuestsField:CreateSwitchers()
+        if self._switchers then
+            return self._switchers
+        end
+        if not self.frame then
+            return nil
+        end
+
+        self._switchers = {}
+        local bs = self:GetButtonSize()
+
+        for _, side in ipairs(SIDES) do
+            local settings = Ensure(side)
+            local tex = self.frame:CreateTexture(nil, "OVERLAY", nil, 11)
+            tex:SetTexture(settings.icon)
+            tex:SetSize(bs, bs)
+            tex:Hide()
+
+            self._switchers[#self._switchers + 1] = {
+                texture    = tex,
+                side       = side,
+                slot       = SWITCH_SLOT,
+                settings   = settings,
+                isSwitcher = true,
+            }
+        end
+
+        if self.RefreshSwitchers then
+            self:RefreshSwitchers()
+        end
+
+        return self._switchers
+    end
+
+    local inst = NSQC4.Field
+    if inst and inst.frame and not inst._switchers then
+        inst:CreateSwitchers()
+    end
+
+end, 605)
+
+
+======================================================================
+ FILE: Field/Switcher/Mouse.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Switcher / Mouse
+-- Одна логика: регистрация обработчика мыши для свитчеров панелей.
+--
+--   event "up"   → ничего не делаем (анимацию снимает Buttons/Mouse.lua
+--                  через field:OnMouseUp() → ReleaseTexture)
+--   event "down" → HitSwitcher → MiddleButton: ToggleTooltipSwitcher
+--                               → LeftButton / RightButton:
+--                                   PressTexture + OnSwitcherClick
+--
+-- НЕ рисует (это делает Draw.lua).
+-- НЕ создаёт текстуры (это делает Init.lua).
+-- НЕ хит-тестит (это делает Click.lua).
+-- Анимация нажатия — через Press.lua (PressTexture / ReleaseTexture).
+--
+-- ВАЖНО: вес 615 < 620 (Bootstrap/Init.lua) — обработчик регистрируется
+-- ДО того, как Bootstrap вызовет SetupMouse. Иначе коллизия весов 620
+-- с Bootstrap/Init.lua делает порядок недетерминированным.
+-- ============================================================================
+NSQC4.RegisterModule("quests", function()
+    local field = NSQC4.Field
+    if not field then return end
+
+    field:AddMouseHandler(function(x, y, button, event)
+        -- Отпускание мыши — анимацию уже снял Buttons/Mouse.lua
+        -- через field:OnMouseUp() → ReleaseTexture().
+        -- Возвращаем false, чтобы не блокировать другие обработчики.
+        if event == "up" then
+            return false
+        end
+
+        if event ~= "down" then return false end
+
+        local sw = field.HitSwitcher and field:HitSwitcher(x, y)
+        if sw then
+            if button == "MiddleButton" then
+                field:ToggleTooltipSwitcher(sw)
+            else
+                field:PressTexture(sw.texture)
+                field:OnSwitcherClick(sw, button)
+            end
+
+            return true  -- событие поглощено
+        end
+
+        return false
+    end)
+end, 615)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/CellCoords.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / CellCoords
+-- Одна логика: геометрия. CellCenterXY / PanelButtonXY.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
+
+    local COLS, ROWS   = CONST.COLS, CONST.ROWS
+    local CELL_GAP     = CONST.CELL_GAP
+    local GRID_PADDING = CONST.GRID_PADDING
+
+    function QuestsField:CellCenterXY(index)
+        local f = self.frame
+        if not f then return nil end
+        local fw, fh = f:GetWidth(), f:GetHeight()
+
+        local i = (tonumber(index) or 0) - 1
+        local col = i % COLS
+        local row = math.floor(i / COLS)
+
+        local cellW = (fw - GRID_PADDING * 2 - (COLS - 1) * CELL_GAP) / COLS
+        local cellH = (fh - GRID_PADDING * 2 - (ROWS - 1) * CELL_GAP) / ROWS
+
+        local cx = GRID_PADDING + col * (cellW + CELL_GAP) + cellW / 2
+        local cy = GRID_PADDING + row * (cellH + CELL_GAP) + cellH / 2
+        return cx, cy
+    end
+
+    function QuestsField:PanelButtonXY(side, index)
+        local f = self.frame
+        if not f then return nil end
+        local fw, fh = f:GetWidth(), f:GetHeight()
+        local cx, cy = self:CellCenterXY(index)
+        if not cx then return nil end
+
+        local half = GRID_PADDING / 2
+
+        if side == "RIGHT" then
+            return fw - half, cy
+        elseif side == "LEFT" then
+            return half, cy
+        elseif side == "TOP" then
+            return cx, fh - half
+        elseif side == "BOTTOM" then
+            return cx, half
+        end
+        return nil
+    end
+
+end, 440)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Click/Click.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Click / Click
+-- Одна логика: ЛКМ по кнопке панели (PressTexture + callback).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:OnPanelButtonClick(rec, button)
+        if not rec or not rec.texture then return end
+
+        self:PressTexture(rec.texture)
+
+        local key = rec.side .. ":" .. rec.panelIndex .. ":" .. rec.slot
+        local cb  = self._callbacks and self._callbacks[key]
+
+        if cb then
+            cb(button)
+        end
+    end
+
+end, 467)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Click/Release.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Click / Release
+-- Одна логика: отпускание мыши (снять анимацию нажатия).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:OnMouseUp()
+        self:ReleaseTexture()
+    end
+
+end, 468)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Click/Tooltip.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Click / Tooltip
+-- Одна логика: показ/скрытие тултипа кнопки панели (СКМ).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:ToggleTooltipButton(rec)
+        if not rec then return end
+
+        if self._tooltipTarget == rec then
+            self._tooltipTarget = nil
+            GameTooltip:Hide()
+            return
+        end
+
+        self._tooltipTarget = rec
+
+        local tip = rec.settings.tooltip
+            or (rec.settings.opts and rec.settings.opts.tooltip)
+
+        if tip and self.frame then
+            GameTooltip:SetOwner(self.frame, "ANCHOR_CURSOR")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine(tip, 1, 1, 1, true)
+            GameTooltip:Show()
+        end
+    end
+
+end, 469)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Draw/Appearance.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Draw / Appearance
+-- Одна логика: текстура и цвет кнопки.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    function QuestsField:ApplyButtonAppearance(rec, data)
+        local tex = rec.texture
+        tex:SetTexture(data.icon)
+
+        local c = data.opts and data.opts.color
+        if c then
+            tex:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+        else
+            tex:SetVertexColor(1, 1, 1, 1)
+        end
+    end
+
+end, 463)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Draw/Position.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Draw / Position
+-- Одна логика: установка позиции кнопки на поле.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    -- Ставит кнопку в нужную точку (side + cellIndex)
+    function QuestsField:SetButtonPosition(rec, cellIndex)
+        local f = self.frame
+        if not f then return false end
+
+        local cx, cy = self:PanelButtonXY(rec.side, cellIndex)
+        if not cx then return false end
+
+        rec.texture:ClearAllPoints()
+        rec.texture:SetPoint("CENTER", f, "BOTTOMLEFT", cx, cy)
+        return true
+    end
+
+end, 462)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Draw/Refresh.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Draw / Refresh
+-- Одна логика: оркестрация отрисовки всех кнопок панелей.
+--
+-- Вызывает:
+--   ShouldShowButton       (Visible.lua)
+--   SetButtonPosition      (Position.lua)
+--   ApplyButtonAppearance  (Appearance.lua)
+--   ApplyButtonSize        (Size.lua)
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local NSDB        = NSQC4.NSDB
+    if not QuestsField or not NSDB then return end
+
+    local STEP = {
+        TOP    =  1,
+        RIGHT  = -10,
+        LEFT   = -10,
+        BOTTOM =  1,
+    }
+
+    local FIRST_CELL = {
+        TOP    = 91,
+        RIGHT  = 100,
+        LEFT   = 91,
+        BOTTOM = 1,
+    }
+
+    local function CellForSlot(side, slot)
+        local step  = STEP[side]
+        local first = FIRST_CELL[side]
+        if not step or not first or not slot then return nil end
+        return first + step * slot
+    end
+
+    function QuestsField:RefreshAllButtons()
+        local f = self.frame
+        if not f then return end
+
+        self._panelButtons = self._panelButtons or {}
+        local buttons = NSDB:Table("buttons")
+        if not buttons then return end
+
+        for key, data in pairs(buttons) do
+            local side = data.side
+            local cellIndex = data.slot and CellForSlot(side, data.slot)
+
+            if cellIndex then
+                -- Создаем текстуру, если ее еще нет
+                local rec = self._panelButtons[key]
+                if not rec then
+                    rec = { 
+                        texture = f:CreateTexture(nil, "OVERLAY", nil, 10),
+                        side = side, 
+                        slot = data.slot 
+                    }
+                    self._panelButtons[key] = rec
+                end
+
+                rec.settings   = data
+                rec.panelIndex = data.panelIndex
+                rec.slot       = data.slot
+
+                -- 1. Видимость
+                local show = self:ShouldShowButton(data)
+                if show then
+                    -- 2. Позиция
+                    local posOk = self:SetButtonPosition(rec, cellIndex)
+                    if posOk then
+                        -- 3. Внешний вид
+                        self:ApplyButtonAppearance(rec, data)
+                        -- 4. Размер
+                        self:ApplyButtonSize(rec)
+                        
+                        rec.texture:Show()
+                    else
+                        rec.texture:Hide()
+                    end
+                else
+                    rec.texture:Hide()
+                end
+            end
+        end
+    end
+
+end, 465)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Draw/Size.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Draw / Size
+-- Одна логика: установка размера кнопки.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    local SIZE = 32
+
+    -- Размер кнопки (минимум из cellSize и 32)
+    function QuestsField:GetButtonSize()
+        local cs = self.cellSize or SIZE
+        if cs < SIZE then return cs end
+        return SIZE
+    end
+
+    -- Применяет размер, если кнопка не нажата
+    function QuestsField:ApplyButtonSize(rec)
+        if self:IsPressed(rec.texture) then return end
+        local bs = self:GetButtonSize()
+        rec.texture:SetSize(bs, bs)
+    end
+
+end, 464)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Draw/Visible.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Draw / Visible
+-- Одна логика: вычисление видимости кнопки панели.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    -- Возвращает true, если кнопку нужно показать
+    function QuestsField:ShouldShowButton(data)
+        -- 1. Проверка панели
+        local show = (data.panelIndex == self:GetPanelIndex(data.side))
+        if not show then return false end
+
+        -- 2. Проверка opts.visible (1/2/3)
+        local v = (data.opts and data.opts.visible) or 1
+        if v == 2 then
+            return self.borderVisible == true
+        elseif v == 3 then
+            return self.borderVisible == false
+        end
+
+        return true
+    end
+
+end, 461)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Hit.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Hit
+-- Одна логика: хит-тест кнопок панелей (HitPanelButton).
+--
+-- Не рисует, не создаёт, не регистрирует. Только проверка попадания
+-- курсора (x, y в координатах frame) в видимую кнопку панели.
+-- ============================================================================
+NSQC4.RegisterModule("quests", function()
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    local STEP = {
+        TOP    =  1,
+        RIGHT  = -10,
+        LEFT   = -10,
+        BOTTOM =  1,
+    }
+
+    local FIRST_CELL = {
+        TOP    = 91,
+        RIGHT  = 100,
+        LEFT   = 91,
+        BOTTOM = 1,
+    }
+
+    local function CellForSlot(side, slot)
+        local step  = STEP[side]
+        local first = FIRST_CELL[side]
+        if not step or not first or not slot then return nil end
+        return first + step * slot
+    end
+
+    -- ========================================================================
+    -- HitPanelButton — попадание в видимую кнопку панели.
+    -- x, y — координаты курсора в системе frame (BOTTOMLEFT = 0,0).
+    -- ========================================================================
+    function QuestsField:HitPanelButton(x, y)
+        local list = self._panelButtons
+        if not list then return nil end
+
+        local bs = self:GetButtonSize()
+
+        for _, rec in pairs(list) do
+            if rec.texture:IsShown() then
+                local cellIndex = CellForSlot(rec.side, rec.slot)
+                if cellIndex then
+                    local cx, cy = self:PanelButtonXY(rec.side, cellIndex)
+                    if cx and x >= cx - bs/2 and x <= cx + bs/2
+                           and y >= cy - bs/2 and y <= cy + bs/2 then
+                        return rec
+                    end
+                end
+            end
+        end
+
+        return nil
+    end
+end, 466)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Init.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Init
+-- Одна логика: namespace универсального рендерера кнопок.
+--
+-- НИЧЕГО не знает о поле (QuestsField) и об окнах (FieldWindow).
+-- Рисует кнопки на любом parent-фрейме, где скажут.
+--
+-- Публичный API (NSQC4.UIButton):
+--   CreateRecord(label, onClick, opts)       → rec    (Widget/Create.lua)
+--   Draw(parent, rec, y, availableW)         → height (Widget/Draw.lua)
+--   Press(rec)                                       (Widget/Press.lua)
+--   Release()                                        (Widget/Press.lua)
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    NSQC4.UIButton = NSQC4.UIButton or {}
+end, 530)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Mouse.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Mouse
+-- Одна логика: регистрация обработчика мыши для кнопок панелей.
+--
+--   event "up"   → OnMouseUp()  (ReleaseTexture)
+--   event "down" → HitPanelButton → LeftButton:   OnPanelButtonClick
+--                                    MiddleButton: ToggleTooltipButton
+--
+-- НЕ рисует, НЕ создаёт, НЕ хит-тестит (это делают Draw / Hit / Click).
+-- ============================================================================
+NSQC4.RegisterModule("quests", function()
+    local field = NSQC4.Field
+    if not field then return end
+
+    field:AddMouseHandler(function(x, y, button, event)
+        -- Отпускание мыши — снять анимацию нажатия.
+        -- Возвращаем false, чтобы другие обработчики (свитчеры) тоже
+        -- могли снять свою анимацию.
+        if event == "up" then
+            field:OnMouseUp()
+            return false
+        end
+
+        if event ~= "down" then return false end
+
+        local rec = field.HitPanelButton and field:HitPanelButton(x, y)
+        if rec then
+            if button == "MiddleButton" then
+                field:ToggleTooltipButton(rec)
+            elseif button == "LeftButton" then
+                field:OnPanelButtonClick(rec, button)
+            end
+
+            return true  -- событие поглощено
+        end
+
+        return false
+    end)
+end, 468)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Panel.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Panel
+-- Одна логика: текущий panelIndex стороны (из NSDB) + смена + переключение.
+--
+-- Хранилище: NSDB scope "panel", ключ "side" → число (1..N).
+-- НЕ рисует, НЕ регистрирует, НЕ создаёт текстуры.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local NSDB        = NSQC4.NSDB
+    if not QuestsField or not NSDB then return end
+
+    local SCOPE = "panel"
+    local SIDES = { "TOP", "BOTTOM", "LEFT", "RIGHT" }
+
+    function QuestsField:GetPanelIndex(side)
+        local n = NSDB:Get(SCOPE, side)
+        if n == nil then
+            NSDB:Set(SCOPE, side, 1)
+            return 1
+        end
+        return n
+    end
+
+    function QuestsField:SetPanelIndex(side, n)
+        n = tonumber(n) or 1
+        NSDB:Set(SCOPE, side, n)
+        if self.RefreshAllButtons then self:RefreshAllButtons() end
+        if self.RefreshSwitchers   then self:RefreshSwitchers()   end
+    end
+
+    function QuestsField:GetPanelCount(side)
+        local maxN = 0
+        local buttons = NSDB:Table("buttons")
+        if buttons then
+            for _, data in pairs(buttons) do
+                if data.side == side and data.panelIndex and data.panelIndex > maxN then
+                    maxN = data.panelIndex
+                end
+            end
+        end
+        if maxN < 1 then maxN = 1 end
+        return maxN
+    end
+
+    function QuestsField:SwitchPanel(side, dir)
+        local cur  = self:GetPanelIndex(side)
+        local maxN = self:GetPanelCount(side)
+        local n    = cur + (tonumber(dir) or 1)
+        if n > maxN then n = 1    end
+        if n < 1    then n = maxN end
+        self:SetPanelIndex(side, n)
+    end
+
+    function QuestsField:InitPanels()
+        for _, side in ipairs(SIDES) do
+            if NSDB:Get(SCOPE, side) == nil then
+                NSDB:Set(SCOPE, side, 1)
+            end
+        end
+    end
+
+end, 450)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Press.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Press
+-- Одна логика: анимация нажатия текстур-кнопок (панели, свитчеры).
+--   PressTexture(tex)   — уменьшить на PIXELS*2, запомнить исходный размер
+--   ReleaseTexture()    — вернуть исходный размер
+--   IsPressed(tex)      — true, если эта текстура сейчас нажата
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    if not QuestsField then return end
+
+    local PIXELS = 3
+
+    function QuestsField:PressTexture(tex)
+        if not tex then return end
+        local w, h = tex:GetWidth(), tex:GetHeight()
+        if not w or not h then return end
+        tex:SetSize(w - PIXELS * 2, h - PIXELS * 2)
+        self._pressedTex = { tex = tex, w = w, h = h }
+    end
+
+    function QuestsField:ReleaseTexture()
+        local p = self._pressedTex
+        if not p then return end
+        self._pressedTex = nil
+        if p.tex and p.w and p.h then
+            p.tex:SetSize(p.w, p.h)
+        end
+    end
+
+    function QuestsField:IsPressed(tex)
+        local p = self._pressedTex
+        return p ~= nil and p.tex == tex
+    end
+
+end, 455)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Register.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Register
+-- Одна логика: API RegisterButton — валидация + запись в NSDB.
+-- Не рисует, не раскладывает, не создаёт текстуры.
+-- Хранилище: NSDB scope "buttons", ключ "side:panelIndex:slot".
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local QuestsField = NSQC4.QuestsFieldClass
+    local NSDB        = NSQC4.NSDB
+    if not QuestsField or not NSDB then return end
+
+    local SCOPE    = "buttons"
+    local MIN_SLOT = 1
+    local MAX_SLOT = 9
+    local SIDES    = { LEFT = true, RIGHT = true, TOP = true, BOTTOM = true }
+
+    function QuestsField:RegisterButton(side, panelIndex, slot, icon, onClick, opts)
+        if not SIDES[side] then return nil end
+
+        slot       = tonumber(slot) or 0
+        panelIndex = tonumber(panelIndex) or 1
+        opts       = opts or {}
+
+        if slot < MIN_SLOT or slot > MAX_SLOT then return nil end
+
+        local key = side .. ":" .. panelIndex .. ":" .. slot
+
+        if not self._callbacks then self._callbacks = {} end
+        self._callbacks[key] = onClick
+
+        if NSDB:Has(SCOPE, key) then
+            return NSDB:Get(SCOPE, key)
+        end
+
+        local data = {
+            side       = side,
+            panelIndex = panelIndex,
+            slot       = slot,
+            icon       = icon,
+            tooltip    = opts.tooltip,
+            opts       = opts,
+        }
+        NSDB:Set(SCOPE, key, data)
+        return data
+    end
+
+end, 460)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Widget/Create.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Widget / Create
+-- Одна логика: создание записи кнопки (без отрисовки).
+--
+--   UIButton:CreateRecord(label, onClick, opts) → rec
+--
+-- rec — «сырые» данные. Фрейм/текстура появятся при первом Draw.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local UIButton = NSQC4.UIButton
+    if not UIButton then return end
+
+    function UIButton:CreateRecord(label, onClick, opts)
+        return {
+            kind    = "button",
+            label   = label,
+            onClick = onClick,
+            opts    = opts or {},
+        }
+    end
+
+end, 531)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Widget/Draw.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Widget / Draw
+-- Одна логика: отрисовать кнопку на parent в позиции y.
+--
+--   UIButton:Draw(parent, rec, y, availableW) → height
+--
+-- Высота блока возвращается для раскладки (LayoutWindow).
+-- Фрейм/текстура создаются лениво при первом Draw.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local UIButton = NSQC4.UIButton
+    if not UIButton then return end
+
+    local BUTTON_H = 24
+
+    function UIButton:Draw(parent, rec, y, availableW)
+        if not parent then return 0 end
+
+        if not rec.frame then
+            local tex = parent:CreateTexture(nil, "OVERLAY")
+            tex:SetTexture("Interface\\Buttons\\WHITE8x8")
+            tex:SetVertexColor(0.4, 0, 0, 1)
+
+            local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            fs:SetText(rec.label)
+            fs:SetPoint("CENTER", tex, "CENTER", 0, 0)
+
+            rec.frame = tex
+            rec.text  = fs
+        end
+
+        rec.frame:ClearAllPoints()
+        rec.frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, y)
+        rec.frame:SetSize(availableW, BUTTON_H)
+        rec.frame:Show()
+
+        if rec.text then rec.text:Show() end
+
+        return BUTTON_H + 4
+    end
+
+end, 532)
+
+
+======================================================================
+ FILE: Field/UI/Buttons/Widget/Press.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Buttons / Widget / Press
+-- Одна логика: анимация нажатия кнопки (уменьшение/восстановление размера).
+--
+--   UIButton:Press(rec)     — уменьшить на PIXELS*2, запомнить исходный размер
+--   UIButton:Release()      — вернуть исходный размер
+--
+-- _pressed хранит только одну активную кнопку — этого достаточно,
+-- т.к. мышь нажата максимум на одной кнопке за раз.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local UIButton = NSQC4.UIButton
+    if not UIButton then return end
+
+    local PIXELS = 2
+
+    function UIButton:Press(rec)
+        if not rec or not rec.frame then return end
+
+        local tex = rec.frame
+        local w, h = tex:GetWidth(), tex:GetHeight()
+        if not w or not h then return end
+
+        tex:SetSize(w - PIXELS * 2, h - PIXELS * 2)
+        self._pressed = { tex = tex, w = w, h = h }
+    end
+
+    function UIButton:Release()
+        local p = self._pressed
+        if not p then return end
+
+        self._pressed = nil
+        if p.tex and p.w and p.h then
+            p.tex:SetSize(p.w, p.h)
+        end
+    end
+
+end, 533)
+
+
+======================================================================
+ FILE: Field/UI/Label/Init.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Label / Init
+-- Регистрация лейблов. opts.align = "LEFT" | "CENTER" | "RIGHT".
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    function W:RegisterLabel(windowId, index, title, desc, opts)
+        index = tonumber(index)
+        if not windowId or not index then return nil end
+
+        self._items = self._items or {}
+        local items = self._items[windowId]
+        if not items then items = {}; self._items[windowId] = items end
+        if items[index] then return items[index] end
+
+        opts = opts or {}
+
+        items[index] = {
+            kind  = "label",
+            title = title,
+            desc  = (desc and desc ~= "") and desc or nil,
+            opts  = opts,
+            align = opts.align or "LEFT",
+        }
+
+        if self[windowId] and self.LayoutWindow then
+            self:LayoutWindow(windowId)
+        end
+        return items[index]
+    end
+
+end, 510)
+
+
+======================================================================
+ FILE: Field/UI/Label/Refresh.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Label / Refresh
+-- Отрисовка лейблов. Положение — по rec.align (LEFT / CENTER / RIGHT).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    local LABEL_H  = 24
+    local DESC_GAP = 4
+    local TITLE_R, TITLE_G, TITLE_B = 1, 0.82, 0
+    local DESC_R,  DESC_G,  DESC_B  = 0.7, 0.7, 0.7
+
+    local function ApplyAlign(fs, win, y, align)
+        fs:ClearAllPoints()
+        if align == "CENTER" then
+            fs:SetPoint("TOP", win, "TOP", 0, y)
+            fs:SetJustifyH("CENTER")
+        elseif align == "RIGHT" then
+            fs:SetPoint("TOPRIGHT", win, "TOPRIGHT", -8, y)
+            fs:SetJustifyH("RIGHT")
+        else
+            fs:SetPoint("TOPLEFT", win, "TOPLEFT", 8, y)
+            fs:SetJustifyH("LEFT")
+        end
+    end
+
+    function W:DrawLabel(windowId, rec, y, availableW)
+        local win = self[windowId]
+        if not win then return 0 end
+
+        local align = rec.align or "LEFT"
+
+        if not rec.frame then
+            local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            title:SetText(rec.title)
+            title:SetTextColor(TITLE_R, TITLE_G, TITLE_B)
+            rec.frame = title
+
+            if rec.desc then
+                local desc = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                desc:SetText(rec.desc)
+                desc:SetTextColor(DESC_R, DESC_G, DESC_B)
+                desc:SetNonSpaceWrap(true)
+                rec.descFrame = desc
+            end
+        end
+
+        ApplyAlign(rec.frame, win, y, align)
+        rec.frame:Show()
+
+        local h = LABEL_H
+        if rec.descFrame then
+            rec.descFrame:SetWidth(availableW)
+            ApplyAlign(rec.descFrame, win, y - LABEL_H, align)
+            rec.descFrame:Show()
+            h = h + (rec.descFrame:GetStringHeight() or 0) + DESC_GAP
+        end
+        return h
+    end
+
+end, 520)
+
+
+======================================================================
+ FILE: Field/UI/Radio/Create.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Radio / Create
+-- Одна логика: создание CheckButton для радио-группы.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    local function SafeName(windowId, groupId, value)
+        local raw = string.format("NSQC4FieldRadio_%s_%s_%s",
+            tostring(windowId), tostring(groupId), tostring(value))
+        return (raw:gsub("[^%w_]", "_"))
+    end
+
+    function W:EnsureRadioGroup(windowId, groupId)
+        local win = self[windowId]
+        if not win then return nil end
+        local grp = self._radioGroups and self._radioGroups[windowId]
+                        and self._radioGroups[windowId][groupId]
+        if not grp then return nil end
+        if grp._buttons then return grp._buttons end
+
+        grp._buttons = {}
+        for _, opt in ipairs(grp.options or {}) do
+            local name = SafeName(windowId, groupId, opt.value)
+            local rb = _G[name] or CreateFrame("CheckButton", name, win, "UIRadioButtonTemplate")
+            rb:SetParent(win)
+            rb:SetFrameLevel(win:GetFrameLevel() + 5)
+            rb:EnableMouse(true)
+            rb.value = opt.value
+            rb:Hide()
+
+            local fs = rb:GetFontString()
+            if fs then fs:Hide() end
+            local fsG = _G[name .. "Text"]
+            if fsG then fsG:Hide() end
+
+            if opt.tooltip then
+                rb:SetScript("OnEnter", function(s)
+                    GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
+                    GameTooltip:ClearLines()
+                    GameTooltip:AddLine(opt.tooltip, 1, 1, 1, true)
+                    GameTooltip:Show()
+                end)
+                rb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            end
+
+            rb:SetScript("OnClick", function(s)
+                for _, o in pairs(grp._buttons) do o:SetChecked(o == s) end
+                if grp.onSelect then grp.onSelect(s.value) end
+            end)
+
+            grp._buttons[opt.value] = rb
+        end
+        return grp._buttons
+    end
+end, 553)
+
+
+======================================================================
+ FILE: Field/UI/Radio/Draw.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Radio / Draw
+-- Одна логика: раскладка кнопок радио-группы.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    local RADIO_H, RADIO_GAP, MARGIN, ICON_W, ICON_GAP = 24, 6, 8, 24, 12
+
+    function W:DrawRadio(windowId, rec, y, availableW)
+        local win = self[windowId]
+        if not win then return 0 end
+        local btns = self:EnsureRadioGroup(windowId, rec.groupId)
+        if not btns then return 0 end
+        local grp = self._radioGroups[windowId][rec.groupId]
+        if not grp then return 0 end
+
+        local align = grp.align or "LEFT"
+        local winW = win:GetWidth()
+        local n = 0
+        for _, opt in ipairs(grp.options or {}) do
+            if btns[opt.value] then n = n + 1 end
+        end
+        local totalW = ICON_W * n + (n > 1 and ICON_GAP * (n - 1) or 0)
+
+        local x = (align == "CENTER") and (winW - totalW) / 2
+               or (align == "RIGHT") and (winW - MARGIN - totalW)
+               or MARGIN
+
+        for _, opt in ipairs(grp.options or {}) do
+            local rb = btns[opt.value]
+            if rb then
+                rb:ClearAllPoints()
+                rb:SetPoint("TOPLEFT", win, "TOPLEFT", x, y)
+                rb:Show()
+                x = x + ICON_W + ICON_GAP
+            end
+        end
+        return RADIO_H + RADIO_GAP
+    end
+end, 554)
+
+
+======================================================================
+ FILE: Field/UI/Radio/Register.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Radio / Register
+-- Одна логика: регистрация радио-группы.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    function W:RegisterRadioGroup(windowId, index, groupId, options, onSelect, opts)
+        index = tonumber(index)
+        if not windowId or not index or not groupId then return nil end
+        opts = opts or {}
+
+        self._radioGroups = self._radioGroups or {}
+        self._radioGroups[windowId] = self._radioGroups[windowId] or {}
+        if self._radioGroups[windowId][groupId] then
+            return self._radioGroups[windowId][groupId]
+        end
+
+        self._radioGroups[windowId][groupId] = {
+            groupId   = groupId,
+            options   = options,
+            onSelect  = onSelect,
+            align     = opts.align or "LEFT",
+            direction = opts.direction or "HORIZONTAL",
+        }
+
+        self._items = self._items or {}
+        local items = self._items[windowId]
+        if not items then items = {}; self._items[windowId] = items end
+
+        if not items[index] then
+            items[index] = { kind = "radio", groupId = groupId }
+        end
+
+        if self[windowId] and self.LayoutWindow then
+            self:LayoutWindow(windowId)
+        end
+        return self._radioGroups[windowId][groupId]
+    end
+end, 551)
+
+
+======================================================================
+ FILE: Field/UI/Radio/SetValue.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Radio / SetValue
+-- Одна логика: установка значения радио-группы.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    function W:SetRadioValue(windowId, groupId, value)
+        local grp = self._radioGroups and self._radioGroups[windowId] and self._radioGroups[windowId][groupId]
+        if not grp then return end
+        if grp._buttons then
+            for v, btn in pairs(grp._buttons) do btn:SetChecked(v == value) end
+        end
+        if grp.onSelect then grp.onSelect(value) end
+    end
+end, 552)
+
+
+======================================================================
+ FILE: Field/UI/Window/API/Buttons/Add.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / API / Buttons / Add
+-- Одна логика: добавить кнопку в окно (запись + перестроить, если окно есть).
+--
+--   W:AddButton(windowId, index, label, onClick) → rec
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W        = NSQC4.FieldWindow
+    local UIButton = NSQC4.UIButton
+    if not W or not UIButton then return end
+
+    function W:AddButton(windowId, index, label, onClick)
+        local rec = UIButton:CreateRecord(label, onClick)
+
+        self._items = self._items or {}
+        local items = self._items[windowId]
+        if not items then
+            items = {}
+            self._items[windowId] = items
+        end
+        items[index] = rec
+
+        if self[windowId] and self.LayoutWindow then
+            self:LayoutWindow(windowId)
+        end
+
+        return rec
+    end
+
+end, 560)
+
+
+======================================================================
+ FILE: Field/UI/Window/API/Buttons/Hit.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / API / Buttons / Hit
+-- Одна логика: хит-тест кнопок окна по геометрии + регистрация обработчика.
+--
+--   W:AttachButtonMouse(win, windowId)
+--
+-- event "up"   → UIButton:Release()
+-- event "down" → хит-тест по кнопкам windowId → Press + onClick
+--
+-- Использует W:AddWindowMouseHandler (API/Mouse/Register.lua, 494).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W        = NSQC4.FieldWindow
+    local UIButton = NSQC4.UIButton
+    if not W or not UIButton then return end
+
+    function W:AttachButtonMouse(win, windowId)
+        if not win or win._buttonsMouseAttached then return end
+        win._buttonsMouseAttached = true
+
+        self:AddWindowMouseHandler(win, function(x, y, button, event)
+            if event ~= "down" then
+                if event == "up" then
+                    UIButton:Release()
+                end
+                return false
+            end
+
+            if button ~= "LeftButton" then return false end
+
+            local items = self._items and self._items[windowId]
+            if not items then return false end
+
+            local winLeft, winBottom = win:GetLeft(), win:GetBottom()
+            if not winLeft or not winBottom then return false end
+            local screenX = winLeft + x
+            local screenY = winBottom + y
+
+            for _, rec in pairs(items) do
+                if rec.kind == "button" and rec.frame and rec.frame:IsShown() then
+                    local l = rec.frame:GetLeft()
+                    local r = rec.frame:GetRight()
+                    local t = rec.frame:GetTop()
+                    local b = rec.frame:GetBottom()
+                    if l and r and t and b
+                       and screenX >= l and screenX <= r
+                       and screenY >= b and screenY <= t then
+                        UIButton:Press(rec)
+                        if rec.onClick then rec.onClick(button) end
+                        return true
+                    end
+                end
+            end
+
+            return false
+        end)
+    end
+
+end, 561)
+
+
+======================================================================
+ FILE: Field/UI/Window/API/Create.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / API / Create
+-- Одна логика: создание окна (Register) + отложенные onShow-хуки.
+--
+-- После создания окна:
+--   - навешивает мышь (W:SetupWindowMouse, 497)
+--   - навешивает хит-тест кнопок (W:AttachButtonMouse, 584), если есть items
+--   - вызывает отложенные onShow-хуки (W:RegisterOnShow)
+--
+-- Это заменяет манки-патчинг W:Register из Content.lua и W:Show/W:Toggle
+-- из Radio.lua.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    local C = NSQC4.FieldWindowConst
+    if not W or not C then return end
+
+    local function ResolveSize(val, fieldDim, default)
+        if val == "FIELD" then return fieldDim end
+        if type(val) == "number" then return val end
+        return default
+    end
+
+    function W:Register(desc)
+        if not desc or not desc.id then return nil end
+        if self[desc.id] then return self[desc.id] end
+
+        local field = NSQC4.Field
+        if not field or not field.frame then return nil end
+
+        local f   = field.frame
+        local key = desc.id
+
+        local w = ResolveSize(desc.width,  f:GetWidth(),  C.DEFAULT_WIDTH)
+        local h = ResolveSize(desc.height, f:GetHeight(), f:GetHeight())
+
+        local win = CreateFrame("Frame", "NSQC4FieldWindow_"..key, f)
+        win:SetFrameStrata(f:GetFrameStrata())
+        win:SetFrameLevel(f:GetFrameLevel() + C.FRAME_LEVEL_ADD)
+        win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+        win:SetBackdropColor(0, 0, 0, 0.9)
+        win:EnableMouse(true)
+        win:Hide()
+        win.side = desc.side
+
+        if desc.side == "LEFT" or desc.side == "RIGHT" then
+            win:SetWidth(w)
+            if desc.side == "LEFT" then
+                win:SetPoint("TOPRIGHT",    f, "TOPLEFT",    -C.GAP, 0)
+                win:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", -C.GAP, 0)
+            else
+                win:SetPoint("TOPLEFT",    f, "TOPRIGHT",    C.GAP, 0)
+                win:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", C.GAP, 0)
+            end
+        else
+            win:SetHeight(h)
+            if desc.side == "TOP" then
+                win:SetPoint("BOTTOMLEFT",  f, "TOPLEFT",  0,  C.GAP)
+                win:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0,  C.GAP)
+            else
+                win:SetPoint("TOPLEFT",  f, "BOTTOMLEFT",  0, -C.GAP)
+                win:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -C.GAP)
+            end
+        end
+
+        if desc.onShow then win:SetScript("OnShow", desc.onShow) end
+        if desc.onHide then win:SetScript("OnHide", desc.onHide) end
+
+        W[key] = win
+        W._list = W._list or {}
+        W._list[#W._list + 1] = win
+
+        W._items = W._items or {}
+        W._items[key] = W._items[key] or {}
+
+        -- 1) Мышь окна
+        if W.SetupWindowMouse then
+            W:SetupWindowMouse(win)
+        end
+
+        -- 2) Хит-тест кнопок (если для окна уже зарегистрированы кнопки)
+        if W.AttachButtonMouse and next(W._items[key]) then
+            W:AttachButtonMouse(win, key)
+        end
+
+        -- 3) Раскладка
+        if next(W._items[key]) and W.LayoutWindow then
+            W:LayoutWindow(key)
+        end
+
+        -- 4) Отложенные onShow-хуки
+        local hooks = W._onShowHooks and W._onShowHooks[key]
+        if hooks then
+            for _, fn in ipairs(hooks) do
+                local ok, err = pcall(fn, win)
+                if not ok then
+                    print("|cffff0000[NSQC4]|r onShow hook:", tostring(err))
+                end
+            end
+            W._onShowHooks[key] = nil
+        end
+
+        return win
+    end
+
+    -- ========================================================================
+    -- RegisterOnShow — зарегистрировать колбэк, который вызовется после
+    -- создания окна. Если окно уже создано — вызовется сразу.
+    -- ========================================================================
+    function W:RegisterOnShow(key, fn)
+        if not key or type(fn) ~= "function" then return end
+        self._onShowHooks = self._onShowHooks or {}
+        self._onShowHooks[key] = self._onShowHooks[key] or {}
+        local list = self._onShowHooks[key]
+
+        local win = self[key]
+        if win then
+            local ok, err = pcall(fn, win)
+            if not ok then
+                print("|cffff0000[NSQC4]|r onShow hook:", tostring(err))
+            end
+        else
+            list[#list + 1] = fn
+        end
+    end
+end, 491)
+
+
+======================================================================
+ FILE: Field/UI/Window/API/Mouse/Cursor.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / API / Mouse / Cursor
+-- Одна логика: координаты курсора в системе окна.
+--
+--   W:CursorInWindow(win) → x, y | nil
+--     x, y — пиксели от BOTTOMLEFT окна (0,0)
+--     nil  — если окно не имеет геометрии
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    function W:CursorInWindow(win)
+        if not win then return nil end
+        local scale = UIParent:GetEffectiveScale()
+        local cx, cy = GetCursorPosition()
+        cx, cy = cx / scale, cy / scale
+        local left, bottom = win:GetLeft(), win:GetBottom()
+        if not left or not bottom then return nil end
+        return cx - left, cy - bottom
+    end
+
+end, 495)
+
+
+======================================================================
+ FILE: Field/UI/Window/API/Mouse/Dispatch.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / API / Mouse / Dispatch
+-- Одна логика: передача события всем зарегистрированным обработчикам окна
+-- по цепочке, пока кто-то не вернёт true (поглотил).
+--
+--   W:DispatchWindowMouse(win, button, event)
+--     button — "LeftButton" | "RightButton" | "MiddleButton"
+--     event  — "down" | "up"
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    function W:DispatchWindowMouse(win, button, event)
+        if not win then return end
+        local x, y = self:CursorInWindow(win)
+        if not x then return end
+        local handlers = win._mouseHandlers
+        if not handlers then return end
+        for _, fn in ipairs(handlers) do
+            if fn(x, y, button, event) then return end
+        end
+    end
+
+end, 496)
+
+
+======================================================================
+ FILE: Field/UI/Window/API/Mouse/Register.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / API / Mouse / Register
+-- Одна логика: API регистрации обработчиков мыши окна.
+--
+--   W:AddWindowMouseHandler(win, fn)
+--     fn(x, y, button, event) → true, если поглотил
+--
+--   x, y   — координаты курсора в системе win (BOTTOMLEFT = 0,0)
+--   button — "LeftButton" | "RightButton" | "MiddleButton"
+--   event  — "down" | "up"
+--
+-- Возврат true — событие поглощено, следующие обработчики не зовутся.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    function W:AddWindowMouseHandler(win, fn)
+        if not win or type(fn) ~= "function" then return end
+        win._mouseHandlers = win._mouseHandlers or {}
+        win._mouseHandlers[#win._mouseHandlers + 1] = fn
+    end
+
+end, 494)
+
+
+======================================================================
+ FILE: Field/UI/Window/API/Mouse/Setup.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / API / Mouse / Setup
+-- Одна логика: навесить скрипты OnMouseDown / OnMouseUp на окно.
+-- Все они сводятся к DispatchWindowMouse.
+--
+--   W:SetupWindowMouse(win)   -- идемпотентно (win._mouseSetup)
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    function W:SetupWindowMouse(win)
+        if not win or win._mouseSetup then return end
+        win._mouseSetup = true
+        win._mouseHandlers = win._mouseHandlers or {}
+
+        win:EnableMouse(true)
+
+        win:SetScript("OnMouseDown", function(_, button)
+            W:DispatchWindowMouse(win, button, "down")
+        end)
+
+        win:SetScript("OnMouseUp", function(_, button)
+            W:DispatchWindowMouse(win, button, "up")
+        end)
+    end
+
+end, 497)
+
+
+======================================================================
+ FILE: Field/UI/Window/API/Visible.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / API / Visible
+-- Одна логика: управление видимостью окна.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    function W:Show(key)
+        local win = self[key]
+        if win then win:Show() end
+    end
+
+    function W:Hide(key)
+        local win = self[key]
+        if win then win:Hide() end
+    end
+
+    function W:Toggle(key)
+        local win = self[key]
+        if not win then return end
+        if win:IsShown() then win:Hide() else win:Show() end
+    end
+
+    function W:IsShown(key)
+        local win = self[key]
+        return win and win:IsShown() or false
+    end
+end, 492)
+
+
+======================================================================
+ FILE: Field/UI/Window/Init.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / Window / Init
+-- Одна логика: namespace + константы окон, привязанных к полю.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    NSQC4.FieldWindow = NSQC4.FieldWindow or {}
+
+    NSQC4.FieldWindowConst = {
+        DEFAULT_WIDTH   = 220,
+        GAP             = 8,
+        FRAME_LEVEL_ADD = 20,
+    }
+
+end, 480)
+
+
+======================================================================
+ FILE: Field/UI/Window/Layout.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / Field / UI / Window / Layout
+-- Одна логика: управление расположением элементов окна по вертикали (Y).
+--
+-- Не создает фреймы, текстуры или текст. Только двигает.
+-- Порядок — строго по индексу (table.sort по числовым ключам).
+-- Кнопки окна рисует универсальный рендерер NSQC4.UIButton:Draw.
+-- ============================================================================
+NSQC4.RegisterModule("quests", function()
+    local W = NSQC4.FieldWindow
+    if not W then return end
+
+    local START_Y   = -8
+    local CONTENT_W = 16 -- отступы 8 слева + 8 справа
+
+    function W:LayoutWindow(windowId)
+        local win = self[windowId]
+        if not win then return end
+
+        local items = self._items and self._items[windowId]
+        if not items then return end
+
+        -- 1. Собираем и сортируем индексы (числовые — как числа)
+        local indices = {}
+        for i in pairs(items) do
+            indices[#indices + 1] = i
+        end
+        table.sort(indices, function(a, b)
+            if type(a) == "number" and type(b) == "number" then
+                return a < b
+            end
+            return tostring(a) < tostring(b)
+        end)
+
+        local y          = START_Y
+        local availableW = win:GetWidth() - CONTENT_W
+        local UIButton   = NSQC4.UIButton
+
+        -- 2. Проходим сверху вниз
+        for _, i in ipairs(indices) do
+            local rec = items[i]
+            if rec then
+                local h = 0
+
+                if rec.kind == "label" and self.DrawLabel then
+                    h = self:DrawLabel(windowId, rec, y, availableW)
+
+                elseif rec.kind == "button" and UIButton and UIButton.Draw then
+                    h = UIButton:Draw(win, rec, y, availableW)
+
+                elseif rec.kind == "radio" and self.DrawRadio then
+                    h = self:DrawRadio(windowId, rec, y, availableW)
+                end
+
+                y = y - (h or 0)
+            end
+        end
+    end
+end, 500)
+
+
+======================================================================
+ FILE: NSDB/Clear.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / Clear
+-- Одна логика: Clear(scope) — очистить все параметры таблицы.
+--   Сама таблица остаётся (пустая).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:Clear(scope)
+        if not self:ValidName(scope) then return false end
+        local t = self:Walk(scope)
+        if not t then return false end
+        for k in pairs(t) do
+            t[k] = nil
+        end
+        return true
+    end
+
+end, 250)
+
+
+======================================================================
+ FILE: NSDB/Debug.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / Debug
+-- Одна логика: /ns_db tables | dump <scope> | clear <scope> | drop <scope>.
+-- dump рекурсивный: показывает вложенные таблицы.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    local function DumpTree(t, prefix, depth)
+        if depth > 6 then return end
+        local keys = {}
+        for k in pairs(t) do keys[#keys + 1] = k end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        for _, k in ipairs(keys) do
+            local v = t[k]
+            if type(v) == "table" then
+                print(string.format("  %s%s = {", prefix, tostring(k)))
+                DumpTree(v, prefix .. "  ", depth + 1)
+                print(string.format("  %s}", prefix))
+            else
+                print(string.format("  %s%s = %s", prefix, tostring(k), tostring(v)))
+            end
+        end
+    end
+
+    SLASH_NSDB1 = "/ns_db"
+    SlashCmdList["NSDB"] = function(msg)
+        local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)$")
+        cmd = (cmd or ""):lower()
+        arg = arg or ""
+
+        if cmd == "" or cmd == "tables" then
+            local root = NSDB:Root()
+            local names = {}
+            for n in pairs(root) do names[#names + 1] = n end
+            table.sort(names)
+            print(string.format("[NSDB] таблиц верхнего уровня: %d", #names))
+            for _, n in ipairs(names) do
+                print(string.format("  %s", n))
+            end
+
+        elseif cmd == "dump" then
+            if arg == "" then
+                print("[NSDB] /ns_db dump <scope>")
+                return
+            end
+            local t = NSDB:Walk(arg)
+            if not t then
+                print("[NSDB] нет таблицы: " .. arg)
+                return
+            end
+            print(string.format("[NSDB] %s = {", arg))
+            DumpTree(t, "  ", 0)
+            print("}")
+
+        elseif cmd == "clear" then
+            if arg == "" then
+                print("[NSDB] /ns_db clear <scope>")
+                return
+            end
+            print(string.format("[NSDB] clear %s → %s", arg,
+                tostring(NSDB:Clear(arg))))
+
+        elseif cmd == "drop" then
+            if arg == "" then
+                print("[NSDB] /ns_db drop <scope>")
+                return
+            end
+            print(string.format("[NSDB] drop %s → %s", arg,
+                tostring(NSDB:DropTable(arg))))
+
+        else
+            print("[NSDB] /ns_db tables | dump <scope> | clear <scope> | drop <scope>")
+        end
+    end
+
+    print("|cff00ffff[NSDB]|r База данных загружена. /ns_db tables | dump <scope>")
+
+end, 270)
+
+
+======================================================================
+ FILE: NSDB/Delete.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / Delete
+-- Одна логика: Delete(scope, key) → true | false.
+--   true, если ключ был и удалён.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:Delete(scope, key)
+        if not self:ValidName(scope) then return false end
+        if key == nil then return false end
+
+        local t = self:Walk(scope)
+        if not t then return false end
+        if t[key] == nil then return false end
+        t[key] = nil
+        return true
+    end
+
+end, 240)
+
+
+======================================================================
+ FILE: NSDB/DropTable.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / DropTable
+-- Одна логика: DropTable(scope) — удалить таблицу по пути.
+--
+--   DropTable("field")       → nsDbc4.quests.field = nil
+--   DropTable("field.pos")   → nsDbc4.quests.field.pos = nil
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:DropTable(scope)
+        if not self:ValidName(scope) then return false end
+
+        -- Разбить на родителя и последний сегмент.
+        local parentPath, lastName = scope:match("^(.*)%.([^%.]+)$")
+        local parent
+        if parentPath then
+            parent = self:Walk(parentPath)
+        else
+            parent = self:Root()
+            lastName = scope
+        end
+
+        if not parent then return false end
+        if parent[lastName] == nil then return false end
+        parent[lastName] = nil
+        return true
+    end
+
+end, 260)
+
+
+======================================================================
+ FILE: NSDB/Get.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / Get
+-- Одна логика: Get(scope, key) → value | nil.
+--   Таблицы/ключа нет — nil (без ошибки).
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:Get(scope, key)
+        if not self:ValidName(scope) then return nil end
+        if key == nil then return nil end
+
+        local t = self:Walk(scope)
+        if not t then return nil end
+        return t[key]
+    end
+
+end, 190)
+
+
+======================================================================
+ FILE: NSDB/Has.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / Has
+-- Одна логика: Has(scope, key) → true | false.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:Has(scope, key)
+        if not self:ValidName(scope) then return false end
+        if key == nil then return false end
+
+        local t = self:Walk(scope)
+        if not t then return false end
+        return t[key] ~= nil
+    end
+
+end, 210)
+
+
+======================================================================
+ FILE: NSDB/HasTable.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / HasTable
+-- Одна логика: HasTable(scope) → true | false.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:HasTable(scope)
+        if not self:ValidName(scope) then return false end
+        return self:Walk(scope) ~= nil
+    end
+
+end, 220)
+
+
+======================================================================
+ FILE: NSDB/Init.lua
+======================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local NSDB = {}
+    NSQC4.NSDB = NSDB
+end, 170)
+
+
+======================================================================
+ FILE: NSDB/Root/Root.lua
+======================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:Root()
+        nsDbc4 = nsDbc4 or {}
+        nsDbc4.quests = nsDbc4.quests or {}
+        return nsDbc4.quests
+    end
+end, 181)
+
+
+======================================================================
+ FILE: NSDB/Root/Walk.lua
+======================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:Walk(scope)
+        if type(scope) ~= "string" or scope == "" then return nil end
+        local cur = self:Root()
+        for part in scope:gmatch("[^%.]+") do
+            cur = cur[part]
+            if cur == nil then return nil end
+            if type(cur) ~= "table" then return nil end
+        end
+        return cur
+    end
+end, 182)
+
+
+======================================================================
+ FILE: NSDB/Root/WalkCreate.lua
+======================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:WalkCreate(scope)
+        if type(scope) ~= "string" or scope == "" then return nil end
+        local cur = self:Root()
+        for part in scope:gmatch("[^%.]+") do
+            if type(cur[part]) ~= "table" then
+                cur[part] = {}
+            end
+            cur = cur[part]
+        end
+        return cur
+    end
+end, 183)
+
+
+======================================================================
+ FILE: NSDB/Set.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / Set
+-- Одна логика: Set(scope, key, value) — записать параметр.
+--
+--   scope — путь таблицы ("field", "field.pos")
+--   key   — имя параметра ("x", "cellSize")
+--   value = nil → Delete(scope, key).
+--   Таблица по пути scope создаётся, если нет.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:Set(scope, key, value)
+        if not self:ValidName(scope) then return false end
+        if key == nil then return false end
+
+        local t = self:WalkCreate(scope)
+        if not t then return false end
+
+        if value == nil then
+            t[key] = nil
+        else
+            t[key] = value
+        end
+        return true
+    end
+
+end, 200)
+
+
+======================================================================
+ FILE: NSDB/Table.lua
+======================================================================
+
+-- ============================================================================
+-- NSQC4 / Quests / NSDB / Table
+-- Одна логика: Table(scope) — создать/получить таблицу по пути scope.
+--
+--   Table("field")       → nsDbc4.quests.field
+--   Table("field.pos")   → nsDbc4.quests.field.pos
+--   Создаёт, если нет.
+-- ============================================================================
+
+NSQC4.RegisterModule("quests", function()
+
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:Table(scope)
+        if not self:ValidName(scope) then return nil end
+        return self:WalkCreate(scope)
+    end
+
+end, 230)
+
+
+======================================================================
+ FILE: NSDB/ValidName.lua
+======================================================================
+
+NSQC4.RegisterModule("quests", function()
+    local NSDB = NSQC4.NSDB
+    if not NSDB then return end
+
+    function NSDB:ValidName(name)
+        return type(name) == "string" and name ~= ""
+    end
+end, 171)
+
+
