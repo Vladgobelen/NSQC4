@@ -11,6 +11,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     local historyStore = nsDbc4.settings.whisper_history
     local MAX_HISTORY = 50
 
+    -- Флаг для защиты от дублей
     local isProcessingWhisper = false
     local timeLeft = 0
 
@@ -18,16 +19,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         if not name or name == "" then return "" end
         local base = name:match("^[^-]+") or name
         return strlower(base)
-    end
-
-    local function GetTabIndex(chatFrame)
-        if not chatFrame then return nil end
-        for i = 1, NUM_CHAT_WINDOWS do
-            if _G["ChatFrame"..i] == chatFrame then
-                return i
-            end
-        end
-        return nil
     end
 
     -- ========================================================================
@@ -54,6 +45,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         return false
     end
 
+    -- Вешаем фильтр на все окна (флаг защитит от дублей)
     for i = 1, NUM_CHAT_WINDOWS do
         local f = _G["ChatFrame"..i]
         if f then
@@ -62,6 +54,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         end
     end
 
+    -- Фрейм для сброса флага (без C_Timer)
     local resetFrame = CreateFrame("Frame")
     resetFrame:SetScript("OnUpdate", function(self, elapsed)
         if isProcessingWhisper then
@@ -114,7 +107,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         local tabName = "Шепот: " .. GetBaseName(playerName)
         for i = 1, NUM_CHAT_WINDOWS do
             local f = _G["ChatFrame"..i]
-            if f and f.name and strlower(f.name) == strlower(tabName) then
+            if f and f.name and f.name:lower() == tabName then
                 return f
             end
         end
@@ -134,7 +127,9 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             return
         end
 
-        local chatFrame = FCF_OpenNewWindow("Шепот: " .. baseName)
+        local tabName = "Шепот: " .. baseName
+        local chatFrame = FCF_OpenNewWindow(tabName)
+
         if chatFrame then
             FCF_DockFrame(chatFrame)
             FCF_SelectDockFrame(chatFrame)
@@ -143,6 +138,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             ChatFrame_AddMessageGroup(chatFrame, "WHISPER")
             ChatFrame_AddMessageGroup(chatFrame, "WHISPER_INFORM")
 
+            -- Фильтры для отображения в этой вкладке
             ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER", function(self, event, msg, author, ...)
                 if self == chatFrame and GetBaseName(author) == baseName then return false end
                 if self == chatFrame then return true end
@@ -163,15 +159,16 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     -- Хук на клик по вкладке
     -- ========================================================================
     hooksecurefunc("FCF_SelectDockFrame", function(frame)
-        if not frame or not frame.name then return end
-        local nameFromTab = frame.name:match("^Шепот: (.+)$")
-        if nameFromTab then
-            PlayHistory(frame, nameFromTab)
+        if frame and frame.name then
+            local nameFromTab = frame.name:match("^Шепот: (.+)$")
+            if nameFromTab then
+                PlayHistory(frame, nameFromTab)
+            end
         end
     end)
 
     -- ========================================================================
-    -- Меню "В отдельную вкладку"
+    -- Меню
     -- ========================================================================
     local function AddWhisperTabMenuEntry(name)
         if not name or name == UNKNOWNOBJECT then return end
@@ -201,18 +198,19 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     })
 
     -- ============================================================================
-    -- ЗАКРЫТИЕ ВКЛАДКИ С ПОДТВЕРЖДЕНИЕМ
+    -- ДОБАВЛЕНИЕ ПУНКТА В МЕНЮ CHATTER (DropDownList1) И ОКНА ПОДТВЕРЖДЕНИЯ
     -- ============================================================================
 
-    NSQC4_CurrentTabToClose = nil
+    local NSQC4_CurrentTabToClose = nil
 
+    -- Табличка подтверждения через стандартный StaticPopup
     StaticPopupDialogs["NSQC4_CONFIRM_CLOSE_TAB"] = {
         text = "Закрыть вкладку «%s»?",
         button1 = "Да",
         button2 = "Нет",
         OnAccept = function(self, data)
             if data then
-                FCF_Close(data)
+                FCF_Close(data) -- Закрываем переданный фрейм
             end
         end,
         timeout = 0,
@@ -221,54 +219,76 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         preferredIndex = 3,
     }
 
-    local function AddButtonToDropDown()
-        if not (DropDownList1 and DropDownList1:IsShown()) then return end
-        if not NSQC4_CurrentTabToClose then return end
-
-        local idx = GetTabIndex(NSQC4_CurrentTabToClose)
-        if not idx or idx == 1 then return end
-
-        for i = 1, (UIDROPDOWNMENU_MAXBUTTONS or 30) do
-            local btn = _G["DropDownList1Button"..i]
-            if btn and btn:IsShown() then
-                local text = _G["DropDownList1Button"..i.."Text"] or _G["DropDownList1Button"..i.."NormalText"]
-                if text and text:GetText() == "Закрыть вкладку" then
-                    return
-                end
-            end
+    local function GetTabIndex(chatFrame)
+        for i = 1, NUM_CHAT_WINDOWS do
+            if _G["ChatFrame"..i] == chatFrame then return i end
         end
-
-        local info = UIDropDownMenu_CreateInfo()
-        info.text = "Закрыть вкладку"
-        info.notCheckable = true
-        info.func = function()
-            local tab = NSQC4_CurrentTabToClose
-            local n = GetTabIndex(tab)
-            local tabName = tab and tab.name or ("ChatFrame"..tostring(n))
-            local frameToClose = _G["ChatFrame"..n]
-            CloseDropDownMenus()
-            if not frameToClose then return end
-            StaticPopup_Show("NSQC4_CONFIRM_CLOSE_TAB", tabName, nil, frameToClose)
-        end
-        UIDropDownMenu_AddButton(info, 1)
-        UIDropDownMenu_Refresh(DropDownList1)
+        return nil
     end
 
+    local function AddButtonToDropDown()
+        -- Если меню открыто и мы знаем, какую вкладку закрывать
+        if DropDownList1 and DropDownList1:IsShown() and NSQC4_CurrentTabToClose then
+            local idx = GetTabIndex(NSQC4_CurrentTabToClose)
+            if not idx or idx == 1 then return end -- Основной чат не трогаем
+
+            -- Проверяем, нет ли уже нашей кнопки
+            local found = false
+            for i = 1, UIDROPDOWNMENU_MAXBUTTONS or 30 do
+                local btn = _G["DropDownList1Button"..i]
+                if btn and btn:IsShown() then
+                    local text = _G["DropDownList1Button"..i.."Text"] or _G["DropDownList1Button"..i.."NormalText"]
+                    if text and text:GetText() == "Закрыть вкладку" then
+                        found = true
+                        break
+                    end
+                end
+            end
+
+            if not found then
+                -- Добавляем свой пункт
+                local info = UIDropDownMenu_CreateInfo()
+                info.text = "Закрыть вкладку"
+                info.notCheckable = true
+                info.func = function()
+                    local tab = NSQC4_CurrentTabToClose
+                    local n = GetTabIndex(tab)
+                    local tabName = tab and tab.name or ("ChatFrame"..tostring(n))
+                    local frameToClose = _G["ChatFrame"..n]
+                    
+                    CloseDropDownMenus()
+                    
+                    if frameToClose then
+                        -- Вызываем стандартное окно подтверждения
+                        StaticPopup_Show("NSQC4_CONFIRM_CLOSE_TAB", tabName, nil, frameToClose)
+                    end
+                end
+                UIDropDownMenu_AddButton(info, 1)
+                UIDropDownMenu_Refresh(DropDownList1)
+            end
+        end
+    end
+
+    -- Перехватываем MouseUp на вкладках
     local function HookTabsForClose()
         for i = 1, NUM_CHAT_WINDOWS do
             local chatFrame = _G["ChatFrame"..i]
             local tab = _G["ChatFrame"..i.."Tab"]
+
             if chatFrame and tab and not tab._nsqc4Hooked then
                 tab._nsqc4Hooked = true
                 tab:HookScript("OnMouseUp", function(self, button)
                     if button == "RightButton" then
                         NSQC4_CurrentTabToClose = chatFrame
+
                         local f = CreateFrame("Frame")
                         local ticks = 0
                         f:SetScript("OnUpdate", function(self, elapsed)
                             ticks = ticks + 1
                             AddButtonToDropDown()
-                            if ticks > 10 then self:SetScript("OnUpdate", nil) end
+                            if ticks > 10 then
+                                self:SetScript("OnUpdate", nil)
+                            end
                         end)
                     end
                 end)
@@ -278,6 +298,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
 
     local eventFrame = CreateFrame("Frame")
     eventFrame:RegisterEvent("PLAYER_LOGIN")
+    eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
     eventFrame:SetScript("OnEvent", HookTabsForClose)
 
 end)
