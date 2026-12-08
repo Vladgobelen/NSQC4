@@ -1,0 +1,281 @@
+## Interface: 30300
+## Title: NSQC4
+## Notes: NSQC4
+## Author: Vladgobelen
+## Version: 1.3
+## SavedVariables: nsDbc4
+## SavedVariablesPerCharacter: nsDbc4MovePerChar
+
+# ============================================================================
+# Core
+# ============================================================================
+Core\Settings\Settings.lua
+Core\ModuleRegistry.lua
+Core\Settings\Modifiers.lua
+Core\Settings\Gestures.lua
+Core\Settings\Trajectory.lua
+Core\ChatHandler.lua
+Core\ChatCatcher.lua
+Core\Compat.lua
+Core\SlashPanel.lua
+Core\MinimapIcon.lua
+Core\Charter.lua
+Core\Settings\OptionsPanel.lua
+
+# ============================================================================
+# BS
+# ============================================================================
+BS\Stats.lua
+BS\ItemLevel.lua
+BS\PlayerScore.lua
+BS\ItemScore.lua
+BS\Chat.lua
+
+# ============================================================================
+# Guild
+# ============================================================================
+Guild\KickInactive.lua
+Guild\AutoPromote.lua
+Guild\Demote.lua
+Guild\Ustav.lua
+Guild\Recruiter\Init.lua
+Guild\Recruiter\Storage.lua
+Guild\Recruiter\Logic.lua
+Guild\Recruiter\UI.lua
+Guild\BlackList.lua
+Guild\RaidName.lua
+Guild\r.lua
+RaidName.lua
+
+# ============================================================================
+# Interface
+# ============================================================================
+Interface\Mail.lua
+Interface\ChatButtons.lua
+Interface\AOReputation.lua
+Interface\AOClick\AOClick_Meta.lua
+Interface\AOClick\AOClick_Debug.lua
+Interface\AOClick\AOClick_Core.lua
+Interface\AOClick\AOClick_Roster.lua
+Interface\AOClick\AOClick_Relay.lua
+Interface\AOClick\AOClick_Hooks.lua
+Interface\AOClick\AOClick_Settings.lua
+Interface\AOClick\AOClick_Ignore.lua
+Interface\WorldMap.lua
+Interface\Calendar.lua
+Interface\Timer.lua
+Interface\ListUI.lua
+Interface\PlayerInfo.lua
+Interface\WhisperTab.lua
+Interface\InfoFrame.lua
+Interface\Bugs\Bugs.lua
+
+# ============================================================================
+# Events
+# ============================================================================
+Events\Cats.lua
+
+# ============================================================================
+# Interface (продолжение)
+# ============================================================================
+Interface\Vendor.lua
+Interface\ui_frames\Chat.lua
+Interface\ui_frames\Layers.lua
+Interface\ui_frames\Alpha.lua
+Interface\ui_frames\Move.lua
+Interface\WIMGuard.lua
+
+# ============================================================================
+# GP
+# ============================================================================
+GP\GP.lua
+GP\ExternalGP.lua
+GP\AUK.lua
+GP\BossLoot.lua
+GP\RaidTracker.lua
+GP\MinimapGP.lua
+GP\LogReceiver.lua
+GP\PveSeason.lua
+GP\Roll.lua
+GP\TargetGP.lua
+
+# ============================================================================
+# Course
+# ============================================================================
+Course\Modules.lua
+Course\UI.lua
+Course\Logic.lua
+Course\Reminder.lua
+Course\CodeShare.lua
+Course\Triggers.lua
+Course\Init.lua
+
+VERSION.lua
+
+# ============================================================================
+# NSQC4 / Quests / NSDB
+# ============================================================================
+Quests\NSDB\Init.lua
+Quests\NSDB\ValidName.lua
+Quests\NSDB\Root\Root.lua
+Quests\NSDB\Root\Walk.lua
+Quests\NSDB\Root\WalkCreate.lua
+Quests\NSDB\Get.lua
+Quests\NSDB\Set.lua
+Quests\NSDB\Has.lua
+Quests\NSDB\HasTable.lua
+Quests\NSDB\Table.lua
+Quests\NSDB\Delete.lua
+Quests\NSDB\Clear.lua
+Quests\NSDB\DropTable.lua
+Quests\NSDB\Debug.lua
+
+# ============================================================================
+# NSQC4 / Quests / Field
+# ============================================================================
+# --- ядро ---
+Quests\Field\Core\Class.lua
+Quests\Field\Const.lua
+Quests\Field\Init.lua
+Quests\Field\Core\Instance\Create.lua
+
+# --- хранилище (разбито на Defaults / Load / Save) ---
+Quests\Field\Core\Storage\Defaults.lua
+Quests\Field\Core\Storage\Load.lua
+Quests\Field\Core\Storage\Save.lua
+
+# --- frame ---
+Quests\Field\Frame\Create.lua
+Quests\Field\Frame\Show.lua
+
+# --- frame / мышь (разбито на Register / Cursor / Dispatch / Setup) ---
+Quests\Field\Frame\Mouse\Register.lua
+Quests\Field\Frame\Mouse\Cursor.lua
+Quests\Field\Frame\Mouse\Dispatch.lua
+Quests\Field\Frame\Mouse\Setup.lua
+
+# --- клетки (сетка) ---
+Quests\Field\Cells\Create.lua
+Quests\Field\Cells\Reflow\Vertical.lua
+Quests\Field\Cells\Reflow\Horizontal.lua
+Quests\Field\Cells\Reflow\Refresh.lua
+
+# --- клетки (границы) ---
+Quests\Field\Cells\Border\Get.lua
+Quests\Field\Cells\Border\Visible.lua
+Quests\Field\Cells\Border\Set.lua
+
+# --- подложка/рамка ---
+Quests\Field\Border\Backdrop.lua
+Quests\Field\Border\Visible.lua
+Quests\Field\Border\Drag\Clamp.lua
+Quests\Field\Border\Drag.lua
+Quests\Field\Border\Click.lua
+
+# --- крестик ---
+Quests\Field\Close\Button.lua
+
+# --- ресайз (разбито на Size / Apply / Refresh) ---
+Quests\Field\Resize\Resize\Size.lua
+Quests\Field\Resize\Resize\Apply.lua
+Quests\Field\Resize\Resize\Refresh.lua
+Quests\Field\Resize\Apply.lua
+Quests\Field\Resize\Handle.lua
+
+# --- кнопки панелей: геометрия, панели, анимация, регистрация ---
+Quests\Field\UI\Buttons\CellCoords.lua
+Quests\Field\UI\Buttons\Panel.lua
+Quests\Field\UI\Buttons\Press.lua
+Quests\Field\UI\Buttons\Register.lua
+
+# --- кнопки панелей: отрисовка (разбито на Visible/Position/Appearance/Size/Refresh) ---
+Quests\Field\UI\Buttons\Draw\Visible.lua
+Quests\Field\UI\Buttons\Draw\Position.lua
+Quests\Field\UI\Buttons\Draw\Appearance.lua
+Quests\Field\UI\Buttons\Draw\Size.lua
+Quests\Field\UI\Buttons\Draw\Refresh.lua
+
+# --- кнопки панелей: хит-тест, мышь ---
+Quests\Field\UI\Buttons\Hit.lua
+Quests\Field\UI\Buttons\Mouse.lua
+
+# --- кнопки панелей: клик (разбито на Click/Release/Tooltip) ---
+Quests\Field\UI\Buttons\Click\Click.lua
+Quests\Field\UI\Buttons\Click\Release.lua
+Quests\Field\UI\Buttons\Click\Tooltip.lua
+
+# --- свитчеры панелей ---
+Quests\Field\Switcher\Init.lua
+Quests\Field\Switcher\Draw\Visible.lua
+Quests\Field\Switcher\Draw\Position.lua
+Quests\Field\Switcher\Draw\Refresh.lua
+Quests\Field\Switcher\Click\Hit.lua
+Quests\Field\Switcher\Click\Action.lua
+Quests\Field\Switcher\Click\Tooltip.lua
+Quests\Field\Switcher\Mouse.lua
+
+# --- универсальный рендерер кнопок (NSQC4.UIButton) ---
+Quests\Field\UI\Buttons\Init.lua
+
+# --- универсальный рендерер: виджет (разбито на Create / Draw / Press) ---
+Quests\Field\UI\Buttons\Widget\Create.lua
+Quests\Field\UI\Buttons\Widget\Draw.lua
+Quests\Field\UI\Buttons\Widget\Press.lua
+
+# --- UI: Окна ---
+Quests\Field\UI\Window\Init.lua
+Quests\Field\UI\Window\API\Create.lua
+Quests\Field\UI\Window\API\Visible.lua
+Quests\Field\UI\Window\Layout.lua
+
+# --- UI: Окна / мышь (разбито на Register / Cursor / Dispatch / Setup) ---
+Quests\Field\UI\Window\API\Mouse\Register.lua
+Quests\Field\UI\Window\API\Mouse\Cursor.lua
+Quests\Field\UI\Window\API\Mouse\Dispatch.lua
+Quests\Field\UI\Window\API\Mouse\Setup.lua
+
+# --- UI: Окна / кнопки (разбито на Add / Hit) ---
+Quests\Field\UI\Window\API\Buttons\Add.lua
+Quests\Field\UI\Window\API\Buttons\Hit.lua
+
+# --- UI: Лейблы ---
+Quests\Field\UI\Label\Init.lua
+Quests\Field\UI\Label\Refresh.lua
+
+# --- радио-группы ---
+Quests\Field\UI\Radio\Register.lua
+Quests\Field\UI\Radio\SetValue.lua
+Quests\Field\UI\Radio\Create.lua
+Quests\Field\UI\Radio\Draw.lua
+
+# --- настройки поля ---
+Quests\Field\Settings\Init.lua
+Quests\Field\Settings\Content.lua
+Quests\Field\Settings\Radio.lua
+
+# --- bootstrap ---
+Quests\Field\Bootstrap\Init.lua
+Quests\Field\Bootstrap\Slash.lua
+Quests\Field\Bootstrap\SlashPanel.lua
+Quests\Field\Bootstrap\Diagnostics.lua
+
+# ============================================================================
+# NOWIM (ЧАТ)
+# ============================================================================
+Interface\owim\Config.lua
+Interface\owim\Utils.lua
+Interface\owim\Aliases.lua
+Interface\owim\Storage.lua
+Interface\owim\Network.lua
+Interface\owim\ChatHook.lua
+Interface\owim\ChatEngine.lua
+Interface\owim\UI\ChatView\ConfigUI.lua
+Interface\owim\UI\ChatView\Window.lua
+Interface\owim\UI\ChatView\Scroll.lua
+Interface\owim\UI\ChatView\Chat.lua
+Interface\owim\UI\ChatView\Input.lua
+Interface\owim\UI\RightPanel.lua
+Interface\owim\UI\LeftPanel.lua
+Interface\owim\UI\Tabs.lua
+Interface\owim\UI\ConstSettings.lua
+Interface\owim\Init.lua

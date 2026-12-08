@@ -1,0 +1,118 @@
+================================================================================
+NSQC4 — КАРТА ФАЙЛОВ
+================================================================================
+
+--- КОРЕНЬ ---
+NSQC4.toc                                                — точка входа, порядок загрузки файлов аддона
+VERSION.lua                                             — версия аддона + обмен версиями (модуль version_officer: переключает канал для сообщения об актуальности)
+FILES.txt                                                  — этот файл (карта проекта)
+WORK.txt                                                 — карта текущей работы (что делаем, что сделано)
+updateConfigs.sh                                       — скрипт git-коммита + push на GitHub и GitLab
+.gitignore                                                 — правила игнорирования файлов для git
+
+--- Core/ (ядро) ---
+Core\Compat.lua                                       — эмуляция отсутствующих в 3.3.5a функций
+Core\Settings\Settings.lua                           — настройки модулей, подтаблицы, disabled-логика, GetModules() (список для UI строится из ModuleMeta)
+Core\Settings\OptionsPanel.lua                    — панель настроек в меню «Интерфейс → Модификации → NSQC4» (ленивая сборка чекбоксов)
+Core\ModuleRegistry.lua                             — единый реестр модулей (RegisterModule + SetModuleMeta), один boot-фрейм на весь аддон
+Core\ChatHandler.lua                                 — O(1)-диспетчер команд чата (префикс «-» для текста, «ns_» для ADDON)
+Core\ChatCatcher.lua                                 — слушатель гильд-чата для свободных фраз (не команд с «-»)
+Core\SlashPanel.lua                                   — панель кнопок слева от иконки аддона + API SlashPanel_RegisterButton
+Core\MinimapIcon.lua                                — иконка аддона у миникарты (ЛКМ → панель, ПКМ → настройки, СКМ → ListUI)
+Core\Charter.lua                                     — устав гильдии (не модуль, всегда доступен)
+
+--- BS/ (бонус-скор) ---
+BS\Stats.lua                                             — константы: ID рейтингов, капы и веса статов по спекам (не модуль)
+BS\ItemLevel.lua                                      — средний уровень предметов игрока (модуль itemlevel)
+BS\PlayerScore.lua                                    — БС игрока (модуль bs_player)
+BS\ItemScore.lua                                      — БС предмета из тултипа (модуль bs_item)
+BS\Chat.lua                                              — команда «-илвл» в гильд-чате (модуль bs_chat)
+
+--- Guild/ (управление гильдией) ---
+Guild\KickInactive.lua                                — команда «-кик [Ник]» (модуль kick)
+Guild\AutoPromote.lua                              — команда «-повысить [Ник]» (модуль promote)
+Guild\Demote.lua                                     — команда «-принизить Ник» (модуль demote)
+Guild\Ustav.lua                                        — вывод Устава в чат (модуль ustav)
+Guild\BlackList.lua                                  — команда «-чс <Ник>», кик при появлении в чате (модуль blacklist)
+Guild\r.lua                                             — (модуль m1: полускрытая логика рейда)
+Guild\Recruiter\Init.lua                     — класс GuildRecruiter, создание инстанса, хук WhoFrame (модуль guild_recruiter)
+Guild\Recruiter\Storage.lua                  — работа с nsDbc4.guild_recruiter (автосохранение, загрузка)
+Guild\Recruiter\Logic.lua                    — поиск, фильтры, инвайты, игнор-лист
+Guild\Recruiter\UI.lua                       — интерфейс: окно, чекбоксы, список игроков
+                                                  (все 4 файла Recruiter — один ключ guild_recruiter, одна галочка)
+
+--- Interface/ (интерфейсные модули) ---
+Interface\Mail.lua                                     — кнопка «ЗАБРАТЬ ВСЁ» в почте (модуль ui_mail)
+Interface\ChatButtons.lua                          — кнопки у чат-фреймов (модуль ui_chat)
+Interface\AOClick.lua                                — кликабельные ники канала АО (модуль ui_ao)
+Interface\WorldMap.lua                             — ПКМ/СКМ по крестику карты (модуль ui_map)
+Interface\Calendar.lua                              — календарь: кнопка «Создать» + контекстное меню (модуль ui_calendar)
+Interface\Timer.lua                                  — кнопка «T» — таймер с отсчётом (модуль ui_timer)
+Interface\ListUI.lua                                  — окно управления списком алертов (модуль ui_list)
+Interface\Vendor.lua                                — быстрая покупка эмблем у вендора (модуль ui_vendor)
+Interface\InfoFrame.lua                            — универсальные инфо-фреймы с обновляемыми значениями (модуль ui_info)
+Interface\Bugs\Bugs.lua                              — баг-репортёр: запрос у сервера, приём ответа (модуль ui_bugs)
+Interface\PlayerInfo.lua                              — инфо об игроке: ПКМ по нику → вывод в офицерский чат (модуль ui_player_info)
+
+--- Interface/ui_frames/ (модули управления фреймами) ---
+Interface\ui_frames\Chat.lua                     — фильтрация чата по тексту и каналам (модуль ui_frames_chat, НЕ путать с ui_chat!)
+Interface\ui_frames\Layers.lua                  — изменение слоёв (FrameStrata) фреймов (модуль ui_frames_layers)
+Interface\ui_frames\Alpha.lua                   — прозрачность фреймов (модуль ui_frames_alpha)
+Interface\ui_frames\Move.lua                    — перемещение фреймов (модуль ui_frames_move)
+
+--- GP/ (ГП, аукцион, лут) ---
+GP\GP.lua                                              — основной GP-модуль: окно, лог, рейд-селект (модуль gp)
+GP\AUK.lua                                            — аукцион: чат-команды, ставки, авто-выдача лута (модуль gp)
+GP\BossLoot.lua                                      — панель быстрой награды ГП при открытии лута (модуль gp)
+GP\RaidTracker.lua                                  — отслеживание рейда, запрос ГП у не-гильдейских (модуль gp)
+GP\MinimapGP.lua                                    — кнопка ГП у миникарты (модуль gp)
+GP\LogReceiver.lua                                  — приём логов ГП из гильд-чата, префикс nsYourLog (модуль gp)
+GP\ExternalGP.lua                                   — обмен ГП не-гильдейских игроков: GetGPA/showGPA/hisGP/enAlToGi/ns_hisGP (модуль gp)
+GP\PveSeason.lua                                    — синхронизация флага «ПВЕ-сезон» с сервером (модуль gp)
+GP\Roll.lua                                           — ролл с окном, таймером, банами, кастомными звуками (модуль gp)
+GP\RollRelay.lua                                    — дублирование своих /roll в офицер-чат (модуль roll_relay)
+                                                  (все файлы GP\*, кроме RollRelay, — один ключ gp, одна галочка)
+
+--- Course/ (курс Lua) ---
+Course\Modules.lua                                 — данные курса: ns_llua['lua'][1..364] (модули, уроки, задания)
+Course\UI.lua                                         — класс UI: главное окно, справка, редактор, окно результатов
+Course\Logic.lua                                     — класс Logic: проверка кода, прогресс, ManageCourse, обмен кодом
+Course\Reminder.lua                               — класс NSReminder: напоминалка о прохождении курса
+Course\CodeShare.lua                             — приём ответов обмена кодом (nsModuleCode)
+Course\Triggers.lua                                 — регистрация чат-триггеров курса в NSQC4.chat
+Course\Init.lua                                       — сборка: инстансы ui/logic/reminder, слэш, кнопка панели
+                                                  (все 7 файлов Course — один ключ course, одна галочка)
+
+--- Events/ (эвенты) ---
+Events\Cats.lua                                       — модуль events_cats: репортер целей в гильд-чат (префикс itsCat)
+
+--- Media/ (ресурсы) ---
+Media\Addon\emblem.tga                        — иконка аддона для миникарты
+Media\Images\*.tga                                — текстуры (иконки, эмодзи, клетки, кубики, фигуры и т.д.)
+Media\Sounds\*.ogg, *.mp3                     — пользовательские звуки для алертов, таймера, курса
+
+================================================================================
+ПРИМЕЧАНИЯ
+--------------------------------------------------------------------------------
+- Модули отключаются через галочки в «Интерфейс → Модификации → NSQC4».
+- Логика хранения: модуль ВЫКЛЮЧЕН → запись в nsDbc4.settings.disabled[имя] = true.
+- Нет записи → модуль ВКЛЮЧЕН (по умолчанию).
+- Изменения настроек применяются после /reload.
+- Все модули обёрнуты в NSQC4.RegisterModule(key, function() ... end).
+  При выключенном модуле init-функция НЕ вызывается — ни фреймов, ни событий,
+  ни хуков, ни глобальных переменных.
+- Метаданные для UI задаются через NSQC4.SetModuleMeta(key, { label, tooltip, order, hidden })
+  в «главном» файле модуля (первый в .toc для этого ключа).
+  Остальные файлы того же ключа вызывают RegisterModule без meta — они просто
+  добавляют функции в NSQC4.Modules[key], а UI берёт описание из ModuleMeta.
+- Core-файлы без галочек (всегда загружены): Compat, Settings, ModuleRegistry,
+  ChatHandler, ChatCatcher, SlashPanel, MinimapIcon, OptionsPanel, Charter.
+- Порядок загрузки в .toc не совпадает с группировкой по папкам:
+  Charter.lua и OptionsPanel.lua грузятся последними среди Core;
+  Events\Cats.lua стоит между Interface\InfoFrame.lua и Interface\Vendor.lua.
+- Курс Lua — единый модуль с ключом "course", 7 файлов под одним ключом.
+  Порядок загрузки в .toc: Modules → UI → Logic → Reminder → CodeShare → Triggers → Init.
+- Хранилище курса: nsDbc4.course.{ui, logic, reminder} (рядом с nsDbc4.settings).
+- Хранилище инфо-фреймов: nsDbc4.ui_info.{frames, currentFrame}.
+- VERSION.lua — загружается последним.
+================================================================================
