@@ -1,6 +1,7 @@
 -- ============================================================================
 -- NSQC4 / Interface / WhisperTab / HistoryView.lua
--- Окно истории (виртуальная прокрутка).
+-- Окно истории (виртуальная прокрутка). Открывается из окна настроек.
+-- VIEWPORT_ROWS — размер окна, НЕ лимит истории.
 -- ============================================================================
 
 NSQC4.RegisterModule("ui_whisper_tab", function()
@@ -10,6 +11,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
 
     local historyStore = WT.historyStore
     local GetBaseName = WT.GetBaseName
+    local FormatTime = WT.FormatTime
 
     local VIEWPORT_ROWS = 50
     local ROW_HEIGHT = 16
@@ -42,13 +44,14 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             local idx = startIdx + i - 1
             local entry = currentHistory[idx]
             if entry then
+                local timeStr = entry.time and FormatTime(entry.time) or ""
                 if entry.isIncoming then
                     local link = "|Hplayer:" .. entry.author .. "|h[" .. entry.author .. "]|h"
-                    row.text:SetText(link .. " шепчет: " .. entry.msg)
+                    row.text:SetText(timeStr .. link .. " шепчет: " .. entry.msg)
                     row.text:SetTextColor(1.0, 0.5, 1.0)
                 else
                     local link = "|Hplayer:" .. currentPlayer .. "|h[" .. currentPlayer .. "]|h"
-                    row.text:SetText("К " .. link .. ": " .. entry.msg)
+                    row.text:SetText(timeStr .. "К " .. link .. ": " .. entry.msg)
                     row.text:SetTextColor(0.8, 0.5, 1.0)
                 end
                 row:Show()

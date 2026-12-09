@@ -1,7 +1,6 @@
 -- ============================================================================
 -- NSQC4 / Interface / WhisperTab / Menu.lua
 -- ЕДИНСТВЕННЫЙ источник пункта "В отдельную вкладку" в меню ника и друзей.
--- Защита от дублей: флаг на текущее открытие меню + проверка по тексту.
 -- ============================================================================
 
 NSQC4.RegisterModule("ui_whisper_tab", function()
@@ -9,15 +8,12 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     local WT = NSQC4.WhisperTab
     if not WT or not WT.Tabs then return end
 
-    -- Флаг "пункт уже добавлен в текущее открытое меню".
-    -- Сбрасывается, когда меню закрывается.
     local addedThisMenu = false
 
     local function ResetFlag()
         addedThisMenu = false
     end
 
-    -- Сброс флага при закрытии любого дропдауна
     hooksecurefunc("CloseDropDownMenus", ResetFlag)
 
     local function MenuHasEntry()
@@ -35,27 +31,32 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     end
 
     local function AddEntry(name)
-        if not name or name == UNKNOWNOBJECT then return end
+        if type(name) ~= "string" or name == "" or name == UNKNOWNOBJECT then return end
         if MenuHasEntry() then return end
         addedThisMenu = true
-        UIDropDownMenu_AddButton({
-            text = "В отдельную вкладку",
-            notCheckable = 1,
-            func = function()
-                ResetFlag()
-                WT.Tabs:Open(name)
-            end,
-        }, 1)
+
+        local info = UIDropDownMenu_CreateInfo()
+        info.text = "В отдельную вкладку"
+        info.notCheckable = 1
+        info.func = function()
+            ResetFlag()
+            DEFAULT_CHAT_FRAME:AddMessage("|cff00ff00[WT] CLICKED name=|r" .. tostring(name) .. " type=" .. type(name))
+            -- ВАЖНО: точка, не двоеточие. Иначе первым аргументом уйдёт WT.Tabs.
+            WT.Tabs.Open(name)
+        end
+        UIDropDownMenu_AddButton(info, 1)
+
+        if DropDownList1 then
+            UIDropDownMenu_Refresh(DropDownList1)
+        end
     end
 
-    -- Меню ника в чате / ростере
     hooksecurefunc("UnitPopup_ShowMenu", function(dropdownMenu, which, unit, name)
         if which == "CHAT_ROSTER" or which == "FRIEND" then
             AddEntry(name)
         end
     end)
 
-    -- Меню друзей (отдельный дропдаун)
     hooksecurefunc("FriendsFrame_ShowDropdown", function(name)
         AddEntry(name)
     end)

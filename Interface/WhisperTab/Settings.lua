@@ -160,7 +160,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         if detailFrame then return end
 
         detailFrame = CreateFrame("Frame", "NSQC4_WhisperSettingsDetail", UIParent)
-        detailFrame:SetSize(360, 240)
+        detailFrame:SetSize(360, 380)
         detailFrame:SetPoint("CENTER", 220, 0)
         detailFrame:SetBackdrop({
             bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -239,6 +239,41 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             detailFrame:Hide()
             BuildList()
         end)
+
+        -- Секция "Время в истории"
+        local timeHeader = detailFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        timeHeader:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 15, -155)
+        timeHeader:SetText("Время в истории:")
+
+        -- Превью обновляется при любом клике по чекбоксам времени
+        detailFrame.preview = detailFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        detailFrame.preview:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 15, -290)
+        detailFrame.preview:SetTextColor(0.7, 0.7, 0.7)
+
+        local function UpdatePreview()
+            local sample = WT.FormatTime(time())
+            detailFrame.preview:SetText("Пример: " .. (sample ~= "" and sample or "(время скрыто)"))
+        end
+        detailFrame.UpdatePreview = UpdatePreview
+
+        local function MakeTimeCheck(label, settingKey, yOffset)
+            local check = CreateFrame("CheckButton", nil, detailFrame, "UICheckButtonTemplate")
+            check:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 25, yOffset)
+            check.text = check:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            check.text:SetPoint("LEFT", check, "RIGHT", 4, 0)
+            check.text:SetText(label)
+            check:SetChecked(nsDbc4.settings.whisper_time[settingKey])
+            check:SetScript("OnClick", function(self)
+                nsDbc4.settings.whisper_time[settingKey] = self:GetChecked() and true or false
+                UpdatePreview()
+            end)
+            return check
+        end
+
+        MakeTimeCheck("День",    "showDay",    -180)
+        MakeTimeCheck("Часы",    "showHour",   -205)
+        MakeTimeCheck("Минуты",  "showMinute", -230)
+        MakeTimeCheck("Секунды", "showSecond", -255)
     end
 
     function S:Toggle()
@@ -260,6 +295,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         local frame = FindChatFrame(key)
         detailFrame.title:SetText("Вкладка: " .. MakeTabName(key))
         detailFrame.cb:SetChecked(frame ~= nil and true or false)
+        if detailFrame.UpdatePreview then detailFrame.UpdatePreview() end
         detailFrame:Show()
     end
 
