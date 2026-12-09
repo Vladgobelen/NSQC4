@@ -1,6 +1,8 @@
 -- ============================================================================
 -- NSQC4 / Interface / WhisperTab / PlayHistory.lua
 -- Отрисовка истории в чат-фрейм.
+-- В чат грузятся ТОЛЬКО последние N записей (CHAT_HISTORY_LIMIT).
+-- Полная история доступна отдельно через окно настроек (HistoryView).
 -- ============================================================================
 
 NSQC4.RegisterModule("ui_whisper_tab", function()
@@ -10,6 +12,10 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     local historyStore = WT.historyStore
     local GetBaseName = WT.GetBaseName
     local FormatTime = WT.FormatTime
+
+    -- Сколько последних записей выводить в чат при открытии вкладки.
+    -- Вся история целиком доступна через HistoryView (кнопка "Показать историю").
+    local CHAT_HISTORY_LIMIT = 50
 
     function WT.PlayHistory(chatFrame, playerName)
         if not chatFrame then return end
@@ -24,8 +30,21 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             return
         end
 
-        chatFrame:AddMessage("--- История переписки ---", 0.5, 0.5, 0.5)
-        for _, entry in ipairs(history) do
+        local total = #history
+        local startIdx = total - CHAT_HISTORY_LIMIT + 1
+        if startIdx < 1 then startIdx = 1 end
+
+        if total > CHAT_HISTORY_LIMIT then
+            chatFrame:AddMessage(
+                "--- История переписки (последние " .. CHAT_HISTORY_LIMIT ..
+                " из " .. total .. ", полная — в настройках) ---",
+                0.5, 0.5, 0.5)
+        else
+            chatFrame:AddMessage("--- История переписки ---", 0.5, 0.5, 0.5)
+        end
+
+        for i = startIdx, total do
+            local entry = history[i]
             local timeStr = entry.time and FormatTime(entry.time) or ""
             if entry.isIncoming then
                 local playerLink = "|Hplayer:" .. entry.author .. "|h[" .. entry.author .. "]|h"

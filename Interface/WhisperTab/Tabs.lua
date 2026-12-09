@@ -5,6 +5,9 @@
 -- + восстановление для существующих вкладок на PLAYER_ENTERING_WORLD
 -- + разворот таблицы, если в Open пришёл не ник, а unit-popup data
 -- + ПОДРОБНАЯ ОТЛАДКА (включается /ns_wtdebug)
+-- + БЕЗОПАСНОЕ создание вкладки: FCF_OpenNewWindow с ником кириллицей
+--   в 3.3.5a может вернуть nil — тогда создаём безымянную и ставим name вручную.
+-- + НЕ переиспользуем слот с чужим name (иначе затираем чужую вкладку)
 -- ============================================================================
 
 NSQC4.RegisterModule("ui_whisper_tab", function()
@@ -16,7 +19,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     local ParseTabName = WT.ParseTabName
     local PlayHistory = WT.PlayHistory
 
-    -- Максимально мягкое сравнение: lower + убрать ВСЕ пробелы/табы по краям
     local function NormalizeTabName(s)
         if not s then return "" end
         s = strlower(s)
@@ -24,8 +26,13 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         return s
     end
 
-    -- Прямой скан по f.name. Сравниваем и с MakeTabName(base),
-    -- и с «голым» base — на случай, если вкладка создана без суффикса.
+    -- Свободен ли слот: name пустой / nil / UNKNOWNOBJECT
+    local function IsFrameFree(f)
+        if not f then return false end
+        local n = f.name
+        return (n == nil or n == "" or n == UNKNOWNOBJECT)
+    end
+
     local function FindTabByName(playerName)
         local base = GetBaseName(playerName)
         if base == "" then return nil end
@@ -44,8 +51,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         return nil
     end
 
-    -- Навешивает фильтры на вкладку. Вызывается при КАЖДОМ открытии,
-    -- но реально вешает только один раз (флаг _nsqc4FilterInstalled).
     local function AttachFilters(chatFrame, baseName)
         if chatFrame._nsqc4FilterInstalled then return end
         chatFrame._nsqc4FilterInstalled = true
@@ -55,19 +60,16 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
 
         ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER", function(self, event, msg, author, ...)
             if self ~= chatFrame then return false end
-            -- Вкладка на самого себя: входящие не показываем
             if isSelfTab then return true end
             if GetBaseName(author) == baseName then return false end
             return true
         end)
         ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER_INFORM", function(self, event, msg, author, ...)
             if self ~= chatFrame then return false end
-            -- Исходящие показываем всегда (в т.ч. на вкладке-на-себя)
             return false
         end)
     end
 
-    -- Включает группы WHISPER/WHISPER_INFORM, если их нет
     local function AttachGroups(chatFrame)
         if not chatFrame.messageTypeList then return end
         local hasWhisper, hasInform = false, false
@@ -94,7 +96,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         nsDbc4.settings.whisper_tabs[baseName] = true
     end
 
-    -- Главная функция: вызывается при открытии любой вкладки "ник нсщ"
     local function OnTabOpened(chatFrame, baseName)
         if not chatFrame or not baseName then return end
         AttachGroups(chatFrame)
@@ -119,7 +120,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         end
     end
 
-    -- Подробный дамп всех вкладок чата
     local function DumpTabs(tag)
         WT.Log("--- DumpTabs [%s] ---", tag)
         WT.Log("NUM_CHAT_WINDOWS = %s", tostring(NUM_CHAT_WINDOWS))
@@ -127,11 +127,12 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             local f = _G["ChatFrame"..i]
             if f then
                 local nm = f.name
-                WT.Log("  CF%d: name=[%s] len=%s norm=[%s]",
+                WT.Log("  CF%d: name=[%s] len=%s norm=[%s] free=%s",
                     i,
                     tostring(nm),
                     nm and #nm or -1,
-                    tostring(NormalizeTabName(nm))
+                    tostring(NormalizeTabName(nm)),
+                    tostring(IsFrameFree(f))
                 )
             else
                 WT.Log("  CF%d: <nil>", i)
@@ -140,8 +141,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         WT.Log("--- end DumpTabs ---")
     end
 
-    -- Пытается достать строку-ник из того, что пришло в Open.
-    -- В 3.3.5a из некоторых меню приходит unit-popup data (таблица).
     local function ResolveName(v)
         if type(v) == "string" then return v end
         if type(v) ~= "table" then return nil end
@@ -162,6 +161,87 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             end
         end
         WT.Log("ResolveName: строкового поля не найдено")
+        return nil
+    end
+
+    -- Находит самый старший ChatFrameN (по индексу), начиная с fromIndex
+    local function FindNewestTabAfter(fromIndex)
+        for i = NUM_CHAT_WINDOWS, fromIndex, -1 do
+            local f = _G["ChatFrame"..i]
+            if f then return f end
+        end
+        return nil
+    end
+
+    -- Создаёт вкладку. Ключевое отличие: НЕ переименовываем чужой занятый слот.
+    local function CreateTabSafe(tabName)
+        local wantNorm = NormalizeTabName(tabName)
+
+        -- Шаг 1: обычный путь
+        WT.Log("CreateTabSafe: попытка FCF_OpenNewWindow([%s])", tabName)
+        local ok, result = pcall(FCF_OpenNewWindow, tabName)
+        WT.Log("CreateTabSafe: ok=%s result=%s name=[%s]",
+            tostring(ok), tostring(result), tostring(result and result.name))
+
+        if ok and result then
+            local resNorm = NormalizeTabName(result.name)
+            -- Слот либо свободен, либо уже наш (совпадает имя) — можно брать.
+            if IsFrameFree(result) or resNorm == wantNorm then
+                result.name = tabName
+                local tab = _G[result:GetName().."Tab"]
+                if tab and tab.SetText then tab:SetText(tabName) end
+                return result
+            end
+            -- Слот занят ЧУЖИМ именем — не трогаем, идём дальше.
+            WT.Log("CreateTabSafe: слот %s занят чужим name=[%s], пропускаем",
+                tostring(result:GetName()), tostring(result.name))
+        end
+
+        -- Шаг 2: fallback-поиск по f.name (вдруг клиент создал с нормализованным именем)
+        for i = 1, NUM_CHAT_WINDOWS do
+            local f = _G["ChatFrame"..i]
+            if f and f.name and NormalizeTabName(f.name) == wantNorm then
+                WT.Log("CreateTabSafe: fallback нашёл CF%d", i)
+                return f
+            end
+        end
+
+        -- Шаг 3: создаём безымянную, ставим name вручную.
+        -- ВАЖНО: после FCF_OpenNewWindow() без аргумента клиент может вернуть
+        -- уже занятый слот — тогда ищем следующий СВОБОДНЫЙ.
+        WT.Log("CreateTabSafe: пробуем FCF_OpenNewWindow() без аргумента")
+        local ok2, result2 = pcall(FCF_OpenNewWindow)
+        WT.Log("CreateTabSafe: FCF_OpenNewWindow() ok=%s result=%s name=[%s]",
+            tostring(ok2), tostring(result2), tostring(result2 and result2.name))
+
+        local newFrame = nil
+        if ok2 and result2 and IsFrameFree(result2) then
+            newFrame = result2
+        end
+
+        if not newFrame then
+            -- Ищем любой свободный слот
+            for i = 1, NUM_CHAT_WINDOWS do
+                local f = _G["ChatFrame"..i]
+                if f and IsFrameFree(f) then
+                    newFrame = f
+                    WT.Log("CreateTabSafe: найден свободный слот CF%d", i)
+                    break
+                end
+            end
+        end
+
+        if newFrame then
+            local oldName = newFrame.name
+            newFrame.name = tabName
+            local tab = _G[newFrame:GetName().."Tab"]
+            if tab and tab.SetText then tab:SetText(tabName) end
+            WT.Log("CreateTabSafe: присвоили name [%s] -> [%s] (было [%s])",
+                tostring(oldName), tabName, tostring(oldName))
+            return newFrame
+        end
+
+        WT.Log("CreateTabSafe: ВСЁ ПРОВАЛИЛОСЬ, вкладка не создана")
         return nil
     end
 
@@ -186,7 +266,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         local tabName = MakeTabName(baseName)
         WT.Log("tabName = [%s] len=%s", tabName, tostring(#tabName))
 
-        -- 1) Ищем существующую вкладку
         local existing = FindTabByName(baseName)
         WT.Log("FindTabByName(%s) -> %s", baseName, tostring(existing and existing.name))
 
@@ -199,49 +278,16 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             return
         end
 
-        -- 2) Пробуем создать
-        WT.Log("Вызов FCF_OpenNewWindow([%s]) ...", tabName)
-        local ok, chatFrame = pcall(FCF_OpenNewWindow, tabName)
-        WT.Log("FCF_OpenNewWindow: ok=%s result=%s", tostring(ok), tostring(chatFrame))
-
-        if not ok then
-            WT.Log("FCF_OpenNewWindow ВЫБРОСИЛ ОШИБКУ. Скорее всего имя вкладки невалидно.")
-            DumpTabs("after error")
-            return
-        end
-
-        -- 3) Fallback: FCF_OpenNewWindow вернул nil, но вкладка уже есть —
-        --    клиент мог нормализовать имя. Ищем ещё раз, ещё мягче.
-        if not chatFrame then
-            WT.Log("FCF_OpenNewWindow вернул nil. Пробуем fallback-поиск по f.name...")
-            local want = NormalizeTabName(tabName)
-            for i = 1, NUM_CHAT_WINDOWS do
-                local f = _G["ChatFrame"..i]
-                if f and f.name then
-                    local n = NormalizeTabName(f.name)
-                    WT.Log("  fallback CF%d: norm=[%s] vs want=[%s] match=%s",
-                        i, n, want, tostring(n == want))
-                    if n == want then
-                        chatFrame = f
-                        WT.Log("  fallback НАШЁЛ вкладку CF%d", i)
-                        break
-                    end
-                end
-            end
-        end
+        local chatFrame = CreateTabSafe(tabName)
 
         if not chatFrame then
-            WT.Log("ИТОГ: НЕ УДАЛОСЬ создать или найти вкладку [%s]", tabName)
-            WT.Log("Причина: FCF_OpenNewWindow вернул nil и fallback-поиск не нашёл совпадений.")
-            WT.Log("Возможные причины:")
-            WT.Log("  - имя вкладки [%s] содержит недопустимые символы (кириллица/пробел) для этой сборки", tabName)
-            WT.Log("  - достигнут лимит NUM_CHAT_WINDOWS (%s)", tostring(NUM_CHAT_WINDOWS))
-            WT.Log("  - имя уже занято, но f.name отличается невидимыми символами")
+            WT.Log("ИТОГ: НЕ УДАЛОСЬ создать вкладку [%s]", tabName)
             DumpTabs("final failure")
             return
         end
 
-        WT.Log("Создана/найдена вкладка: %s", tostring(chatFrame.name))
+        WT.Log("Создана/найдена вкладка: %s (name=[%s])",
+            tostring(chatFrame:GetName()), tostring(chatFrame.name))
 
         FCF_DockFrame(chatFrame)
         FCF_SelectDockFrame(chatFrame)
@@ -301,7 +347,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         RestoreExistingTabs()
     end)
 
-    -- Ручной дамп по команде: /ns_wtdump
     SLASH_NS_WTDUMP1 = "/ns_wtdump"
     SlashCmdList["NS_WTDUMP"] = function()
         local old = WT.DEBUG
