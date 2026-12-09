@@ -76,6 +76,11 @@ Interface\WhisperTab\HistoryView.lua
 Interface\WhisperTab\Settings.lua
 Interface\WhisperTab\Menu.lua
 Interface\WhisperTab\TabClose.lua
+
+Interface\Mail\Mail.lua
+Interface\Mail\MailHistoryFrame.lua
+Interface\Mail\MailStorage.lua
+
 Interface\InfoFrame.lua
 Interface\Bugs\Bugs.lua
 
