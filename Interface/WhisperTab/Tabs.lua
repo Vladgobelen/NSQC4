@@ -1,8 +1,7 @@
 -- ============================================================================
 -- NSQC4 / Interface / WhisperTab / Tabs.lua
--- Создание вкладок, хук на клик, меню ПКМ по нику.
--- Фильтры и группы вешаются ПРИ ОТКРЫТИИ вкладки, а не при создании.
--- + восстановление для существующих вкладок на PLAYER_ENTERING_WORLD
+-- Создание вкладок, хук на клик. Меню ПКМ по нику — в Menu.lua (единый источник).
+-- Имя вкладки: "ник нсщ". Парсинг строго по суффиксу " нсщ".
 -- ============================================================================
 
 NSQC4.RegisterModule("ui_whisper_tab", function()
@@ -11,20 +10,20 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     if not WT then return end
     local GetBaseName = WT.GetBaseName
     local PlayHistory = WT.PlayHistory
+    local MakeTabName = WT.MakeTabName
+    local ParseTabName = WT.ParseTabName
 
     local function FindTabByName(playerName)
-        local tabName = "Шепот: " .. GetBaseName(playerName)
+        local tabName = MakeTabName(GetBaseName(playerName))
         for i = 1, NUM_CHAT_WINDOWS do
             local f = _G["ChatFrame"..i]
-            if f and f.name and f.name:lower() == tabName then
+            if f and f.name and f.name:lower() == tabName:lower() then
                 return f
             end
         end
         return nil
     end
 
-    -- Навешивает фильтры на вкладку. Вызывается при КАЖДОМ открытии,
-    -- но реально вешает только один раз (флаг _nsqc4FilterInstalled).
     local function AttachFilters(chatFrame, baseName)
         if chatFrame._nsqc4FilterInstalled then return end
         chatFrame._nsqc4FilterInstalled = true
@@ -34,19 +33,16 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
 
         ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER", function(self, event, msg, author, ...)
             if self ~= chatFrame then return false end
-            -- Вкладка на самого себя: входящие не показываем
             if isSelfTab then return true end
             if GetBaseName(author) == baseName then return false end
             return true
         end)
         ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER_INFORM", function(self, event, msg, author, ...)
             if self ~= chatFrame then return false end
-            -- Исходящие показываем всегда (в т.ч. на вкладке-на-себя)
             return false
         end)
     end
 
-    -- Включает группы WHISPER/WHISPER_INFORM, если их нет
     local function AttachGroups(chatFrame)
         if not chatFrame.messageTypeList then return end
         local hasWhisper, hasInform = false, false
@@ -73,7 +69,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         nsDbc4.settings.whisper_tabs[baseName] = true
     end
 
-    -- Главная функция: вызывается при открытии любой вкладки "Шепот: X"
     local function OnTabOpened(chatFrame, baseName)
         if not chatFrame or not baseName then return end
         AttachGroups(chatFrame)
@@ -87,7 +82,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         for i = 1, NUM_CHAT_WINDOWS do
             local f = _G["ChatFrame"..i]
             if f and f.name then
-                local base = f.name:match("^Шепот: (.+)$")
+                local base = ParseTabName(f.name)
                 if base then
                     AttachGroups(f)
                     AttachFilters(f, base)
@@ -109,7 +104,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             return
         end
 
-        local tabName = "Шепот: " .. baseName
+        local tabName = MakeTabName(baseName)
         local chatFrame = FCF_OpenNewWindow(tabName)
         if not chatFrame then return end
 
@@ -125,49 +120,14 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
 
     hooksecurefunc("FCF_SelectDockFrame", function(frame)
         if frame and frame.name then
-            local nameFromTab = frame.name:match("^Шепот: (.+)$")
-            if nameFromTab then
-                OnTabOpened(frame, nameFromTab)
+            local base = ParseTabName(frame.name)
+            if base then
+                OnTabOpened(frame, base)
             end
         end
     end)
 
-    -- Защита от дублей: пункт добавляется только если его ещё нет в меню
-    local function AlreadyAdded()
-        for i = 1, (UIDROPDOWNMENU_MAXBUTTONS or 30) do
-            local btn = _G["DropDownList1Button"..i]
-            if btn and btn:IsShown() then
-                local text = _G["DropDownList1Button"..i.."Text"] or _G["DropDownList1Button"..i.."NormalText"]
-                if text and text:GetText() == "В отдельную вкладку" then
-                    return true
-                end
-            end
-        end
-        return false
-    end
-
-    -- Запоминаем "текущего" юнита, для которого строится меню,
-    -- чтобы не добавлять пункт для чужих ников.
-    local currentMenuName = nil
-
-    hooksecurefunc("UnitPopup_ShowMenu", function(dropdownMenu, which, unit, name)
-        if which == "CHAT_ROSTER" or which == "FRIEND" then
-            currentMenuName = name
-        else
-            currentMenuName = nil
-        end
-    end)
-
-    hooksecurefunc("UnitPopup_ShowMenu", function(dropdownMenu, which, unit, name)
-        if which ~= "CHAT_ROSTER" and which ~= "FRIEND" then return end
-        if not name or name == UNKNOWNOBJECT then return end
-        if AlreadyAdded() then return end
-        UIDropDownMenu_AddButton({
-            text = "В отдельную вкладку",
-            notCheckable = 1,
-            func = function() MoveToSeparateTab(name) end,
-        }, 1)
-    end)
+    -- Меню ПКМ по нику НЕ трогаем здесь. Единственный источник — Menu.lua.
 
     WT.Tabs = {
         Open = MoveToSeparateTab,

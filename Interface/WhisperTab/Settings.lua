@@ -1,16 +1,14 @@
 -- ============================================================================
 -- NSQC4 / Interface / WhisperTab / Settings.lua
--- Окно настроек вкладок "Шепот: X".
--- 1) Чекбокс "Отображать вкладку" — FCF_Close / WT.Tabs.Open.
--- 2) Показать историю.
--- 3) Удалить вкладку (из чата и из списка, с историей).
--- 4) Отображение компонентов времени (день/часы/минуты/секунды).
+-- Окно настроек вкладок. Имя вкладки: "ник нсщ". Парсинг по суффиксу.
 -- ============================================================================
 
 NSQC4.RegisterModule("ui_whisper_tab", function()
 
     local WT = NSQC4.WhisperTab
     if not WT then return end
+    local MakeTabName = WT.MakeTabName
+    local ParseTabName = WT.ParseTabName
 
     WT.Settings = WT.Settings or {}
     local S = WT.Settings
@@ -31,10 +29,10 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     local ROW_HEIGHT = 24
 
     local function FindChatFrame(key)
-        local tabName = "Шепот: " .. key
+        local tabName = MakeTabName(key)
         for i = 1, NUM_CHAT_WINDOWS do
             local f = _G["ChatFrame"..i]
-            if f and f.name == tabName then
+            if f and f.name and f.name:lower() == tabName:lower() then
                 return f
             end
         end
@@ -56,7 +54,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         for i = 1, NUM_CHAT_WINDOWS do
             local f = _G["ChatFrame"..i]
             if f and f.name then
-                local base = f.name:match("^Шепот: (.+)$")
+                local base = ParseTabName(f.name)
                 if base and not seen[base] then
                     seen[base] = true
                     table.insert(keys, base)
@@ -110,7 +108,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             row.key = key
             local present = FindChatFrame(key) ~= nil
             local mark = present and "|cff00ff00[в чате]|r" or "|cffff0000[закрыта]|r"
-            row.text:SetText(mark .. "  Шепот: " .. key)
+            row.text:SetText(mark .. "  " .. MakeTabName(key))
             row:Show()
         end
     end
@@ -162,7 +160,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         if detailFrame then return end
 
         detailFrame = CreateFrame("Frame", "NSQC4_WhisperSettingsDetail", UIParent)
-        detailFrame:SetSize(360, 380)
+        detailFrame:SetSize(360, 240)
         detailFrame:SetPoint("CENTER", 220, 0)
         detailFrame:SetBackdrop({
             bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -241,46 +239,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             detailFrame:Hide()
             BuildList()
         end)
-
-        -- Секция "Время в истории"
-        local timeHeader = detailFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        timeHeader:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 15, -155)
-        timeHeader:SetText("Время в истории:")
-
-        local function MakeTimeCheck(label, settingKey, yOffset)
-            local check = CreateFrame("CheckButton", nil, detailFrame, "UICheckButtonTemplate")
-            check:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 25, yOffset)
-            check.text = check:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            check.text:SetPoint("LEFT", check, "RIGHT", 4, 0)
-            check.text:SetText(label)
-            check:SetChecked(nsDbc4.settings.whisper_time[settingKey])
-            check:SetScript("OnClick", function(self)
-                nsDbc4.settings.whisper_time[settingKey] = self:GetChecked() and true or false
-            end)
-            return check
-        end
-
-        MakeTimeCheck("День",    "showDay",    -180)
-        MakeTimeCheck("Часы",    "showHour",   -205)
-        MakeTimeCheck("Минуты",  "showMinute", -230)
-        MakeTimeCheck("Секунды", "showSecond", -255)
-
-        -- Пример отображения
-        detailFrame.preview = detailFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        detailFrame.preview:SetPoint("TOPLEFT", detailFrame, "TOPLEFT", 15, -290)
-        detailFrame.preview:SetTextColor(0.7, 0.7, 0.7)
-
-        local function UpdatePreview()
-            local sample = WT.FormatTime(time())
-            detailFrame.preview:SetText("Пример: " .. (sample ~= "" and sample or "(время скрыто)"))
-        end
-
-        for _, key in ipairs({"showDay", "showHour", "showMinute", "showSecond"}) do
-            -- перехватываем клики чекбоксов, чтобы обновить превью
-            for _, check in ipairs({}) do end
-        end
-        -- Простое обновление превью при открытии
-        detailFrame.UpdatePreview = UpdatePreview
     end
 
     function S:Toggle()
@@ -300,9 +258,8 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         currentKey = key
 
         local frame = FindChatFrame(key)
-        detailFrame.title:SetText("Вкладка: " .. key)
+        detailFrame.title:SetText("Вкладка: " .. MakeTabName(key))
         detailFrame.cb:SetChecked(frame ~= nil and true or false)
-        if detailFrame.UpdatePreview then detailFrame.UpdatePreview() end
         detailFrame:Show()
     end
 

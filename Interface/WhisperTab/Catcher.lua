@@ -1,7 +1,6 @@
 -- ============================================================================
 -- NSQC4 / Interface / WhisperTab / Catcher.lua
 -- Перехват шёпотов. Только запись в историю. Без AddMessage, без фильтров.
--- Слушаем событие один раз (не на каждом фрейме) — дублей нет.
 -- ============================================================================
 
 NSQC4.RegisterModule("ui_whisper_tab", function()
@@ -16,7 +15,6 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         local key = GetBaseName(author)
         local isIncoming = (event == "CHAT_MSG_WHISPER")
 
-        -- Переписка с самим собой: сохраняем только исходящие.
         if key == GetBaseName(UnitName("player")) then
             if isIncoming then return end
         end
@@ -26,8 +24,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         table.insert(historyStore[key], {
             author = author,
             msg = msg,
-            isIncoming = isIncoming,
-            time = time(), -- Unix time
+            isIncoming = isIncoming
         })
 
         while #historyStore[key] > MAX_HISTORY do
