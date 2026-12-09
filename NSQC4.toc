@@ -67,6 +67,15 @@ Interface\Timer.lua
 Interface\ListUI.lua
 Interface\PlayerInfo.lua
 Interface\WhisperTab.lua
+Interface\WhisperTab\WhisperTab.lua
+Interface\WhisperTab\Catcher.lua
+Interface\WhisperTab\History.lua
+Interface\WhisperTab\PlayHistory.lua
+Interface\WhisperTab\Tabs.lua
+Interface\WhisperTab\HistoryView.lua
+Interface\WhisperTab\Settings.lua
+Interface\WhisperTab\Menu.lua
+Interface\WhisperTab\TabClose.lua
 Interface\InfoFrame.lua
 Interface\Bugs\Bugs.lua
 
