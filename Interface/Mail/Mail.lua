@@ -10,7 +10,7 @@
 -- ============================================================================
 
 NSQC4 = NSQC4 or {}
-NSQC4.MAIL_DEBUG = true   -- ← выключить после проверки
+NSQC4.MAIL_DEBUG = false   -- ← выключить после проверки
 
 local function DBG(...)
     if NSQC4.MAIL_DEBUG then

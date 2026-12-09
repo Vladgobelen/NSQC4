@@ -6,7 +6,7 @@
 
 NSQC4_VERSION = {
     major = 5,
-    minor = 37,
+    minor = 38,
     code  = "NSQC4",
 }
 
