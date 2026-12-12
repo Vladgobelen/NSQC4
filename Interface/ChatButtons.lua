@@ -211,7 +211,7 @@ NSQC4.RegisterModule("ui_chat", function()
         socialBtn:SetPoint("TOPLEFT", frame, "TOPLEFT", -2, 22)
         socialBtn:EnableMouse(true)
         socialBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
-        socialBtn:SetFrameStrata("FULLSCREEN")
+        socialBtn:SetFrameStrata("DIALOG")
 
         socialBtn:SetBackdrop({
             bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",

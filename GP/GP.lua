@@ -53,8 +53,8 @@ NSQC4.RegisterModule("gp", function()
             sort_column = "nick",
             sort_ascending = true,
             visible_rows = 20,
-            selected_indices = {},
-            last_selected_index = nil,
+            selected_nicks = {},
+            last_selected_nick = nil,
             logData = {},
             filterText = "",
             showOnlyNotes = false,
@@ -72,6 +72,7 @@ NSQC4.RegisterModule("gp", function()
         new_object:_CreateLogWindow()
         return new_object
     end
+
 
     function GpDb:BeginRlTooltipList(text)
         if not text or type(text) ~= "string" or text == "" then return end
@@ -670,67 +671,31 @@ NSQC4.RegisterModule("gp", function()
             row.lastClickTime = 0
 
             row:SetScript("OnClick", function(_, button, down)
-                dbgGp("CLICK-ENTER",
-                    "row=", tostring(i),
-                    "button=", tostring(button),
-                    "down=", tostring(down),
-                    "shift=", tostring(IsShiftKeyDown()),
-                    "ctrl=", tostring(IsControlKeyDown())
-                )
-
-                local offset = FauxScrollFrame_GetOffset(self.window.scrollFrame)
-                local dataIndex = i + offset
-                dbgGp("CLICK-INDEX",
-                    "offset=", tostring(offset),
-                    "dataIndex=", tostring(dataIndex),
-                    "hasEntry=", tostring(self.gp_data ~= nil
-                        and self.gp_data[dataIndex] ~= nil)
-                )
-                if not self.gp_data or not self.gp_data[dataIndex] then
-                    dbgGp("CLICK-ABORT", "нет данных по индексу")
+                local clickedEntry = row.entry
+                if not clickedEntry or not clickedEntry.original_nick then
+                    dbgGp("CLICK-ABORT", "строка не привязана к игроку")
                     return
                 end
 
+                local clickedNick = clickedEntry.original_nick
                 local currentTime = GetTime()
                 local dt = currentTime - row.lastClickTime
-                dbgGp("CLICK-TIMING",
-                    "currentTime=", tostring(currentTime),
-                    "lastClickTime=", tostring(row.lastClickTime),
-                    "delta=", tostring(dt),
-                    "isDouble=", tostring(IsInRaid() and dt < 0.5)
-                )
-
-                local beforeSel = {}
-                for k in pairs(self.selected_indices) do
-                    beforeSel[#beforeSel + 1] = tostring(k)
-                end
-                dbgGp("CLICK-SEL-BEFORE",
-                    "count=", tostring(#beforeSel),
-                    "indices=[", table.concat(beforeSel, ","), "]",
-                    "windowShown=", tostring(
-                        self.raidWindow and self.raidWindow:IsShown()
-                    )
-                )
 
                 SendAddonMessage(
                     "NSShowMeZametki",
-                    self.gp_data[dataIndex].original_nick,
+                    clickedNick,
                     "GUILD"
-                )
-                dbgGp("CLICK-SENT-ZAMETKI",
-                    "nick=", self.gp_data[dataIndex].original_nick
                 )
 
                 -- Двойной клик — выделить всё
-                if button == "LeftButton"
-                and IsInRaid()
-                and dt < 0.5 then
-                    dbgGp("CLICK-DOUBLE", "двойной клик — выделяем ВСЕХ")
+                if button == "LeftButton" and IsInRaid() and dt < 0.5 then
                     self:ClearSelection()
-                    for idx = 1, #self.gp_data do
-                        self.selected_indices[idx] = true
+                    for _, entry in ipairs(self.gp_data) do
+                        if entry.original_nick then
+                            self.selected_nicks[entry.original_nick] = true
+                        end
                     end
-                    self.last_selected_index = dataIndex
+                    self.last_selected_nick = clickedNick
                     row.lastClickTime = 0
 
                     self:_UpdateSelectionCount()
@@ -739,132 +704,69 @@ NSQC4.RegisterModule("gp", function()
                     if self.raidWindow and self.raidWindow:IsShown() then
                         self:_UpdateSelectedPlayersText()
                     end
-                    dbgGp("CLICK-DOUBLE-DONE",
-                        "windowShown=", tostring(
-                            self.raidWindow and self.raidWindow:IsShown()
-                        )
-                    )
                     return
                 end
 
                 row.lastClickTime = currentTime
 
                 if button == "LeftButton" then
-                    local wasSelected = self.selected_indices[dataIndex]
-                    dbgGp("CLICK-BRANCH",
-                        "wasSelected=", tostring(wasSelected)
-                    )
+                    local wasSelected = self.selected_nicks[clickedNick]
 
                     if IsShiftKeyDown() then
-                        dbgGp("CLICK-BRANCH-SHIFT",
-                            "lastSelected=", tostring(self.last_selected_index)
-                        )
-                        if not self.last_selected_index then
-                            self.selected_indices[dataIndex] = true
-                            self.last_selected_index = dataIndex
+                        local startIdx, endIdx
+                        for idx, entry in ipairs(self.gp_data) do
+                            if entry.original_nick == self.last_selected_nick then
+                                startIdx = idx
+                            end
+                            if entry.original_nick == clickedNick then
+                                endIdx = idx
+                            end
+                        end
+
+                        if not startIdx or not endIdx then
+                            self.selected_nicks[clickedNick] = true
+                            self.last_selected_nick = clickedNick
                         else
-                            local startIdx = math.min(
-                                self.last_selected_index, dataIndex
-                            )
-                            local endIdx = math.max(
-                                self.last_selected_index, dataIndex
-                            )
+                            local minIdx = math.min(startIdx, endIdx)
+                            local maxIdx = math.max(startIdx, endIdx)
                             if not IsControlKeyDown() then
-                                for k in pairs(self.selected_indices) do
-                                    self.selected_indices[k] = nil
+                                self.selected_nicks = {}
+                            end
+                            for idx = minIdx, maxIdx do
+                                if self.gp_data[idx] and self.gp_data[idx].original_nick then
+                                    self.selected_nicks[self.gp_data[idx].original_nick] = true
                                 end
                             end
-                            for idx = startIdx, endIdx do
-                                if self.gp_data[idx] then
-                                    self.selected_indices[idx] = true
-                                end
-                            end
-                            dbgGp("CLICK-BRANCH-SHIFT-RANGE",
-                                "startIdx=", tostring(startIdx),
-                                "endIdx=", tostring(endIdx)
-                            )
                         end
                     elseif IsControlKeyDown() then
-                        dbgGp("CLICK-BRANCH-CTRL",
-                            "toggle to=", tostring(not wasSelected)
-                        )
-                        self.selected_indices[dataIndex] = not wasSelected
-                        for idx in pairs(self.selected_indices) do
-                            if not self.gp_data[idx] then
-                                self.selected_indices[idx] = nil
-                            end
-                        end
-                        if self.selected_indices[dataIndex] then
-                            self.last_selected_index = dataIndex
+                        if wasSelected then
+                            self.selected_nicks[clickedNick] = nil
                         else
-                            self.last_selected_index = nil
-                            for idx in pairs(self.selected_indices) do
-                                if self.selected_indices[idx] then
-                                    self.last_selected_index = idx
-                                    break
-                                end
-                            end
+                            self.selected_nicks[clickedNick] = true
+                        end
+                        if self.selected_nicks[clickedNick] then
+                            self.last_selected_nick = clickedNick
+                        else
+                            self.last_selected_nick = next(self.selected_nicks)
                         end
                     else
-                        dbgGp("CLICK-BRANCH-PLAIN")
                         if wasSelected then
-                            dbgGp("CLICK-PLAIN-DESELECT")
-                            self.selected_indices[dataIndex] = nil
-                            self.last_selected_index = nil
-                            for idx in pairs(self.selected_indices) do
-                                if self.selected_indices[idx] then
-                                    self.last_selected_index = idx
-                                    break
-                                end
-                            end
+                            self.selected_nicks[clickedNick] = nil
+                            self.last_selected_nick = next(self.selected_nicks)
                         else
-                            dbgGp("CLICK-PLAIN-SELECT")
-                            for k in pairs(self.selected_indices) do
-                                self.selected_indices[k] = nil
-                            end
-                            self.selected_indices[dataIndex] = true
-                            self.last_selected_index = dataIndex
+                            self.selected_nicks = {}
+                            self.selected_nicks[clickedNick] = true
+                            self.last_selected_nick = clickedNick
                         end
                     end
 
-                    local afterSel = {}
-                    for k in pairs(self.selected_indices) do
-                        afterSel[#afterSel + 1] = tostring(k)
-                    end
-                    dbgGp("CLICK-SEL-AFTER",
-                        "count=", tostring(#afterSel),
-                        "indices=[", table.concat(afterSel, ","), "]"
-                    )
-
                     self:_UpdateSelectionCount()
-                    dbgGp("CLICK-AFTER-COUNT")
                     self:RefreshRowHighlights()
-                    dbgGp("CLICK-AFTER-REFRESH")
-                    dbgGp("CLICK-BEFORE-VIS",
-                        "windowShown=", tostring(
-                            self.raidWindow and self.raidWindow:IsShown()
-                        ),
-                        "hasSel=", tostring(
-                            next(self.selected_indices) ~= nil
-                        )
-                    )
                     self:UpdateRaidWindowVisibility()
-                    dbgGp("CLICK-AFTER-VIS",
-                        "windowShown=", tostring(
-                            self.raidWindow and self.raidWindow:IsShown()
-                        )
-                    )
                     if self.raidWindow and self.raidWindow:IsShown() then
                         self:_UpdateSelectedPlayersText()
-                        dbgGp("CLICK-AFTER-TEXT")
                     end
                 end
-
-                dbgGp("CLICK-EXIT",
-                    "windowShown=", tostring(
-                        self.raidWindow and self.raidWindow:IsShown()
-                    )
-                )
             end)
             self.rows[i] = row
         end
@@ -876,9 +778,6 @@ NSQC4.RegisterModule("gp", function()
             end
         end)
 
-        -- ========================================================================
-        -- ОТЛАДКА OnShow/OnHide самого raidWindow
-        -- ========================================================================
         if self.raidWindow then
             self.raidWindow:SetScript("OnShow", function()
                 dbgGp("RAID-WINDOW-ONSHOW",
@@ -905,13 +804,8 @@ NSQC4.RegisterModule("gp", function()
             self.logWindow:Show()
 
             local selectedCodes = {}
-            for index in pairs(self.selected_indices) do
-                if self.gp_data[index] then
-                    table.insert(
-                        selectedCodes,
-                        self.gp_data[index].original_nick
-                    )
-                end
+            for _, entry in ipairs(self:GetSelectedEntries()) do
+                table.insert(selectedCodes, entry.original_nick)
             end
 
             if #selectedCodes > 0 then
@@ -927,8 +821,6 @@ NSQC4.RegisterModule("gp", function()
                     return text
                 end
 
-                -- ИСПРАВЛЕНИЕ: вместо "" (что дает "_" и запрашивает всё) 
-                -- ставим "10", чтобы просить только 10 последних
                 local request = "10 " 
                     .. processFilterText("", "День") .. " "
                     .. processFilterText("", "РЛ") .. " "
@@ -963,6 +855,7 @@ NSQC4.RegisterModule("gp", function()
             end
         end
     end
+
 
     function GpDb:UpdateLogDisplay()
         if not self.logWindow or not self.logWindow:IsShown() then return end
@@ -1003,24 +896,6 @@ NSQC4.RegisterModule("gp", function()
         self.logWindow.scrollFrame:UpdateScrollChildRect()
     end
 
-    function GpDb:_UpdateSelectionCount()
-        local count = 0
-        for idx, selected in pairs(self.selected_indices) do
-            if selected and self.gp_data[idx] then
-                count = count + 1
-            else
-                self.selected_indices[idx] = nil
-            end
-        end
-        self.window.countText:SetText(
-            string.format("Выделено: %d", count)
-        )
-        if count == 0 then
-            self.last_selected_index = nil
-        end
-        return count
-    end
-
     function GpDb:IsValidIndex(index)
         return index
             and type(index) == "number"
@@ -1028,41 +903,6 @@ NSQC4.RegisterModule("gp", function()
             and self.gp_data[index]
     end
 
-    function GpDb:RefreshRowHighlights()
-        if not self.window or not self.window.scrollFrame then return end
-        local offset = FauxScrollFrame_GetOffset(self.window.scrollFrame)
-        for i, row in ipairs(self.rows) do
-            local dataIndex = i + offset
-            if dataIndex <= #self.gp_data then
-                if self.selected_indices[dataIndex] then
-                    row.selection:Show()
-                    row:GetHighlightTexture():SetAlpha(0.2)
-                else
-                    row.selection:Hide()
-                    row:GetHighlightTexture():SetAlpha(0.4)
-                end
-            end
-        end
-        -- Не вызываем _UpdateSelectionCount здесь — её вызывает вызывающий код
-    end
-
-    function GpDb:ClearSelection()
-        self.selected_indices = {}
-        self.last_selected_index = nil
-        self:_UpdateSelectionCount()
-        self:RefreshRowHighlights()
-        self:UpdateRaidWindowVisibility()
-    end
-
-    function GpDb:GetSelectedEntries()
-        local selected = {}
-        for index, _ in pairs(self.selected_indices) do
-            if index <= #self.gp_data then
-                table.insert(selected, self.gp_data[index])
-            end
-        end
-        return selected
-    end
 
     function GpDb:AddLogEntry(timeStr, gpValue, rl, raid, targets, gpTotal, isDecoded)
         if not self.logWindow then self:_CreateLogWindow() end
@@ -1145,43 +985,6 @@ NSQC4.RegisterModule("gp", function()
         end
     end
 
-    function GpDb:UpdateRaidWindowVisibility()
-        if not self.raidWindow then return end
-        local hasSelection = next(self.selected_indices) ~= nil
-
-        if hasSelection then
-            if not self.raidWindow:IsShown() then
-                self.raidWindow:Show()
-                self:RestoreRaidWindowState()
-                self:_UpdateSelectedPlayersText()
-                if self.logWindow and self.logWindow:IsShown() then
-                    self.logWindow:SetHeight(self.window:GetHeight() / 2)
-                end
-            end
-            self:_UpdatePlayerInfo()
-        else
-            if self.raidWindow:IsShown() then
-                self.raidWindow:Hide()
-            end
-            if self.logWindow and self.logWindow:IsShown() then
-                self.logWindow:SetHeight(self.window:GetHeight())
-            end
-        end
-    end
-
-    function GpDb:GetNumSelected()
-        local count = 0
-        for idx in pairs(self.selected_indices) do
-            if self.gp_data[idx] then
-                count = count + 1
-            else
-                self.selected_indices[idx] = nil
-            end
-        end
-        dbg("GETNUM-SELECTED", "count=", count)
-        return count
-    end
-
     function GpDb:Hide()
         self.window:Hide()
     end
@@ -1232,16 +1035,8 @@ NSQC4.RegisterModule("gp", function()
             end
         end
 
-        dbgGp("ROSTER-SIZE",
-            "guildMembers=", tostring(GetNumGuildMembers(true)),
-            "raidOnlyMode=", tostring(raidOnlyMode),
-            "showAllGuild=", tostring(showAllGuild),
-            "showOfflineOnly=", tostring(showOfflineOnly)
-        )
-
         if raidOnlyMode then
             local numGroup = GetNumGroupMembers()
-            dbgGp("RAID-MODE", "numGroupMembers=", tostring(numGroup))
 
             for i = 1, numGroup do
                 local raidName, _, _, _, _, classFileName =
@@ -1275,12 +1070,6 @@ NSQC4.RegisterModule("gp", function()
                                 or guildInfo.classFileName,
                             isGuildMember = true,
                         })
-
-                        dbgGp("RAID-PLAYER",
-                            "nick=", plainName,
-                            "gp=", tostring(gp),
-                            "isGuildMember=", "true"
-                        )
                     else
                         local cachedGp =
                             db.external_gp_cache[plainName] or 0
@@ -1299,18 +1088,7 @@ NSQC4.RegisterModule("gp", function()
                             isGuildMember = false,
                         })
 
-                        dbgGp("RAID-PLAYER-NON-GUILD",
-                            "nick=", plainName,
-                            "cachedGp=", tostring(cachedGp),
-                            "isGuildMember=", "false",
-                            "будет запрошен ГП"
-                        )
-
                         if NSQC4.RequestGp then
-                            dbgGp("RAID-REQUEST-GP",
-                                "запрашиваем ГП для не-гильдейца:",
-                                plainName
-                            )
                             NSQC4.RequestGp(plainName)
                         end
                     end
@@ -1406,52 +1184,24 @@ NSQC4.RegisterModule("gp", function()
             end
         end
 
-        -- ====================================================================
-        -- ИСПРАВЛЕНИЕ: сохраняем выделение по никам, если окно начисления
-        -- открыто. Иначе ответ сервера (SetExternalGp) через ~1 сек после
-        -- клика сбрасывал выделение и окно закрывалось.
-        -- ====================================================================
         if db.window and db.window.scrollFrame then
             local keepSelection = db.raidWindow and db.raidWindow:IsShown()
-
-            local selectedNicks = {}
-            if keepSelection then
-                for idx in pairs(db.selected_indices) do
-                    if db.gp_data[idx] then
-                        selectedNicks[db.gp_data[idx].original_nick] = true
-                    end
-                end
-            end
 
             if not keepSelection then
                 db:ClearSelection()
             end
 
             db:SortData()
-
-            if keepSelection and next(selectedNicks) ~= nil then
-                db.selected_indices = {}
-                db.last_selected_index = nil
-                for idx, entry in ipairs(db.gp_data) do
-                    if selectedNicks[entry.original_nick] then
-                        db.selected_indices[idx] = true
-                        if not db.last_selected_index then
-                            db.last_selected_index = idx
-                        end
-                    end
-                end
-                db:UpdateWindow()
-                db:_UpdateSelectionCount()
-                db:RefreshRowHighlights()
-                db:UpdateRaidWindowVisibility()
-                if db.raidWindow and db.raidWindow:IsShown() then
-                    db:_UpdateSelectedPlayersText()
-                end
-            else
-                db:UpdateWindow()
+            db:UpdateWindow()
+            db:_UpdateSelectionCount()
+            db:RefreshRowHighlights()
+            db:UpdateRaidWindowVisibility()
+            if db.raidWindow and db.raidWindow:IsShown() then
+                db:_UpdateSelectedPlayersText()
             end
         end
     end
+
 
     function GpDb:SetExternalGp(nick, gp)
         if not nick or type(nick) ~= "string" or nick == "" then return end
@@ -1642,6 +1392,141 @@ NSQC4.RegisterModule("gp", function()
         self:UpdateWindow()
     end
 
+
+    function GpDb:_UpdateSelectionCount()
+        local validNicks = {}
+        for _, entry in ipairs(self.gp_data) do
+            if entry.original_nick then
+                validNicks[entry.original_nick] = true
+            end
+        end
+
+        local count = 0
+        for nick, selected in pairs(self.selected_nicks) do
+            if selected and validNicks[nick] then
+                count = count + 1
+            else
+                self.selected_nicks[nick] = nil
+            end
+        end
+
+        self.window.countText:SetText(
+            string.format("Выделено: %d", count)
+        )
+        if count == 0 then
+            self.last_selected_nick = nil
+        end
+        return count
+    end
+
+    function GpDb:RefreshRowHighlights()
+        if not self.window or not self.rows then return end
+        for _, row in ipairs(self.rows) do
+            if row:IsShown() and row.entry and row.entry.original_nick then
+                if self.selected_nicks[row.entry.original_nick] then
+                    row.selection:Show()
+                    row:GetHighlightTexture():SetAlpha(0.2)
+                else
+                    row.selection:Hide()
+                    row:GetHighlightTexture():SetAlpha(0.4)
+                end
+            else
+                row.selection:Hide()
+            end
+        end
+    end
+
+    function GpDb:ClearSelection()
+        self.selected_nicks = {}
+        self.last_selected_nick = nil
+        self:_UpdateSelectionCount()
+        self:RefreshRowHighlights()
+        self:UpdateRaidWindowVisibility()
+    end
+
+    function GpDb:GetSelectedEntries()
+        local selected = {}
+        for _, entry in ipairs(self.gp_data) do
+            if entry.original_nick and self.selected_nicks[entry.original_nick] then
+                table.insert(selected, entry)
+            end
+        end
+        return selected
+    end
+
+    function GpDb:UpdateRaidWindowVisibility()
+        if not self.raidWindow then return end
+        local hasSelection = next(self.selected_nicks) ~= nil
+
+        if hasSelection then
+            if not self.raidWindow:IsShown() then
+                self.raidWindow:Show()
+                self:RestoreRaidWindowState()
+                self:_UpdateSelectedPlayersText()
+                if self.logWindow and self.logWindow:IsShown() then
+                    self.logWindow:SetHeight(self.window:GetHeight() / 2)
+                end
+            end
+            self:_UpdatePlayerInfo()
+        else
+            if self.raidWindow:IsShown() then
+                self.raidWindow:Hide()
+            end
+            if self.logWindow and self.logWindow:IsShown() then
+                self.logWindow:SetHeight(self.window:GetHeight())
+            end
+        end
+    end
+
+    function GpDb:GetNumSelected()
+        local validNicks = {}
+        for _, entry in ipairs(self.gp_data) do
+            if entry.original_nick then
+                validNicks[entry.original_nick] = true
+            end
+        end
+
+        local count = 0
+        for nick in pairs(self.selected_nicks) do
+            if validNicks[nick] then
+                count = count + 1
+            else
+                self.selected_nicks[nick] = nil
+            end
+        end
+        dbg("GETNUM-SELECTED", "count=", count)
+        return count
+    end
+
+    function GpDb:UpdateWindow()
+        if not self.window or not self.rows then return end
+
+        for i, row in ipairs(self.rows) do
+            local entry = self.gp_data[i]
+            row.entry = entry
+            if entry then
+                row.nick:SetText(entry.nick)
+                row.gp:SetText(tostring(entry.gp))
+                if entry.classColor then
+                    row.nick:SetTextColor(
+                        entry.classColor.r,
+                        entry.classColor.g,
+                        entry.classColor.b
+                    )
+                else
+                    row.nick:SetTextColor(1, 1, 1)
+                end
+                row:Show()
+            else
+                row:Hide()
+            end
+        end
+
+        self.window.scrollChild:SetHeight(#self.gp_data * 25)
+        self.window.scrollFrame:UpdateScrollChildRect()
+        self:RefreshRowHighlights()
+    end
+
     function GpDb:SortData(column)
         if column then
             if self.sort_column == column then
@@ -1672,41 +1557,15 @@ NSQC4.RegisterModule("gp", function()
             return
         end
 
-        -- ИСПРАВЛЕНИЕ: не сбрасываем выделение, если окно начисления открыто.
-        -- Иначе фоновое обновление от сервера (SetExternalGp -> _UpdateFromGuild
-        -- -> SortData) закрывало окно через ~1 сек после клика.
         if not (self.raidWindow and self.raidWindow:IsShown()) then
             self:ClearSelection()
         end
         self:UpdateWindow()
-    end
-
-    function GpDb:UpdateWindow()
-        if not self.window or not self.rows then return end
-
-        for i, row in ipairs(self.rows) do
-            local entry = self.gp_data[i]
-            if entry then
-                row.nick:SetText(entry.nick)
-                row.gp:SetText(tostring(entry.gp))
-                if entry.classColor then
-                    row.nick:SetTextColor(
-                        entry.classColor.r,
-                        entry.classColor.g,
-                        entry.classColor.b
-                    )
-                else
-                    row.nick:SetTextColor(1, 1, 1)
-                end
-                row:Show()
-            else
-                row:Hide()
-            end
+        if self.raidWindow and self.raidWindow:IsShown() then
+            self:_UpdateSelectedPlayersText()
         end
-
-        self.window.scrollChild:SetHeight(#self.gp_data * 25)
-        self.window.scrollFrame:UpdateScrollChildRect()
     end
+
 
     function GpDb:SaveToNsDb()
         for _, entry in ipairs(self.gp_data) do
@@ -2016,9 +1875,6 @@ NSQC4.RegisterModule("gp", function()
             function() self.raidWindow.gpEditBox:ClearFocus() end
         )
 
-        -- ====================================================================
-        -- Кнопка «Начислить» — ОДНА, с ОДНИМ обработчиком OnClick.
-        -- ====================================================================
         self.raidWindow.awardButton = CreateFrame(
             "Button", nil, self.raidWindow, "UIPanelButtonTemplate"
         )
@@ -2041,10 +1897,58 @@ NSQC4.RegisterModule("gp", function()
                 return
             end
 
-            if next(self.selected_indices) == nil then
+            local selectedEntries = self:GetSelectedEntries()
+            if #selectedEntries == 0 then
                 dbgGp("AWARD-SKIP", "нет выделенных игроков")
                 print("|cFFFF0000ГП:|r Нет выделенных игроков")
                 self.raidWindow:Hide()
+                return
+            end
+
+            -- Проверка 1 и 2: сверяем память выделения (selected_nicks) с актуальным списком gp_data
+            local expectedNicksMap = {}
+            local expectedNicksList = {}
+            for _, entry in ipairs(selectedEntries) do
+                expectedNicksMap[entry.original_nick] = true
+                table.insert(expectedNicksList, entry.original_nick)
+            end
+
+            local storedCount = 0
+            for nick, isSel in pairs(self.selected_nicks) do
+                if isSel then
+                    storedCount = storedCount + 1
+                    if not expectedNicksMap[nick] then
+                        print(string.format(
+                            "|cFFFF0000[ГП ОШИБКА ПРОВЕРКИ]:|r Игрок '%s' числится в выделении, но отсутствует в текущем списке! Начисление отменено.",
+                            tostring(nick)
+                        ))
+                        self:ClearSelection()
+                        return
+                    end
+                end
+            end
+
+            if storedCount ~= #selectedEntries then
+                print(string.format(
+                    "|cFFFF0000[ГП ОШИБКА ПРОВЕРКИ]:|r Несовпадение количества выделенных (%d в памяти vs %d в таблице)! Начисление отменено.",
+                    storedCount, #selectedEntries
+                ))
+                self:ClearSelection()
+                return
+            end
+
+            -- Проверка 3: сверяем очередь отправки с текстом, который видит РЛ в окне начисления
+            local displayedText = self.raidWindow.selectedPlayersText
+                and (self.raidWindow.selectedPlayersText.tooltip or self.raidWindow.selectedPlayersText:GetText())
+                or ""
+            local expectedUiText = table.concat(expectedNicksList, ", ")
+
+            if displayedText ~= expectedUiText then
+                print(string.format(
+                    "|cFFFF0000[ГП ОШИБКА ПРОВЕРКИ]:|r Рассинхрон с окном! В окне: [%s], в очереди на отправку: [%s]. Начисление отменено.",
+                    displayedText, expectedUiText
+                ))
+                self:_UpdateSelectedPlayersText()
                 return
             end
 
@@ -2097,21 +2001,28 @@ NSQC4.RegisterModule("gp", function()
                 )
             end
 
+            print(string.format(
+                "|cFF00FF00[ГП Проверка ОК]:|r Начисляется %d ГП -> %s",
+                gpValue, expectedUiText
+            ))
+
             dbgGp("AWARD-START",
                 "gpValue=", tostring(gpValue),
                 "logStr=", logStr,
                 "selectedCount=",
-                    tostring(#self:GetSelectedEntries())
+                    tostring(#selectedEntries)
             )
 
             local nonGuildNicks = {}
             local guildNicks = {}
+            local sentNicks = {}
 
-            for index in pairs(self.selected_indices) do
-                if self.gp_data[index] then
-                    local entry = self.gp_data[index]
-                    local nick = entry.original_nick
-                    local isGuild = entry.isGuildMember
+            for _, entry in ipairs(selectedEntries) do
+                local nick = entry.original_nick
+                local isGuild = entry.isGuildMember
+
+                if not sentNicks[nick] then
+                    sentNicks[nick] = true
 
                     local prefix, channel
                     if isGuild then
@@ -2119,11 +2030,6 @@ NSQC4.RegisterModule("gp", function()
                         channel = "GUILD"
                         table.insert(guildNicks, nick)
                     else
-                        -- ВАЖНО: канал ВСЕГДА GUILD — nsGP1A обрабатывается
-                        -- сервером через Relay в RAID и обратно (как в
-                        -- BossLoot.AssignGpToRaid и TargetGP.ApplyGP).
-                        -- Если отправить в RAID, relay не сработает и
-                        -- начисление не дойдёт.
                         prefix  = "nsGP1A"
                         channel = "GUILD"
                         table.insert(nonGuildNicks, nick)
@@ -2152,8 +2058,8 @@ NSQC4.RegisterModule("gp", function()
                     logStr = logStr .. " " .. nick
 
                     self:AddLogEntry(
-                        gpValue,
                         date("%H:%M"),
+                        gpValue,
                         UnitName("player"),
                         self.raidWindow.selectedRaidName
                             or self.raidWindow.editBox:GetText(),
@@ -2168,7 +2074,7 @@ NSQC4.RegisterModule("gp", function()
             )
             SendAddonMessage("nsGPlog", logStr, "GUILD")
 
-            for _, entry in ipairs(self:GetSelectedEntries()) do
+            for _, entry in ipairs(selectedEntries) do
                 entry.gp = (entry.gp or 0) + gpValue
             end
             self:UpdateWindow()
@@ -2340,7 +2246,6 @@ NSQC4.RegisterModule("gp", function()
                 "ns_get_rl", myName .. " " .. nick, "GUILD"
             )
         end
-        -- Повторно не шлём, пока выделение не сменится на другого игрока
 
         if not self.raidWindow.playerInfoContainer then
             self.raidWindow.playerInfoContainer = CreateFrame(
@@ -2845,7 +2750,7 @@ NSQC4.RegisterModule("gp", function()
         if not self.raidWindow then
             self:_CreateRaidSelectionWindow()
         end
-        local hasSelection = next(self.selected_indices) ~= nil
+        local hasSelection = next(self.selected_nicks) ~= nil
         if hasSelection then
             if self.raidWindow:IsShown() then
                 self.raidWindow:Hide()

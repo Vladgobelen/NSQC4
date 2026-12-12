@@ -7,6 +7,8 @@ NSQC4.RegisterModule("ui_mail", function()
 
     -- Локальный флаг сбора (временный, не в БД)
     local isCollecting = false
+    -- Персистентный флаг: всегда собирать (переключается ПКМ). Живёт в NSQC4.
+    NSQC4.ui_mail_alwaysCollect = NSQC4.ui_mail_alwaysCollect or false
 
     -- Кнопка «ЗАБРАТЬ ВСЁ»
     local btn = CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
@@ -15,9 +17,19 @@ NSQC4.RegisterModule("ui_mail", function()
     btn:SetFrameStrata("HIGH")
     btn:Hide()
 
-    btn:SetScript("OnClick", function()
-        isCollecting = not isCollecting
-        btn:SetText(isCollecting and "..сбор.." or "ЗАБРАТЬ ВСЕ")
+    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    btn:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            -- ПКМ: персистентное переключение режима
+            NSQC4.ui_mail_alwaysCollect = not NSQC4.ui_mail_alwaysCollect
+            isCollecting = NSQC4.ui_mail_alwaysCollect
+            btn:SetText(isCollecting and "..сбор.." or "ЗАБРАТЬ ВСЕ")
+        else
+            -- ЛКМ: как было
+            isCollecting = not isCollecting
+            btn:SetText(isCollecting and "..сбор.." or "ЗАБРАТЬ ВСЕ")
+        end
     end)
 
     -- Обработчик событий почты
@@ -31,6 +43,10 @@ NSQC4.RegisterModule("ui_mail", function()
                 btn:ClearAllPoints()
                 btn:SetPoint("TOPRIGHT", MailFrame, "TOPRIGHT", -55, -13)
                 btn:Show()
+                -- Если включён персистентный режим — сразу начинаем сбор
+                if NSQC4.ui_mail_alwaysCollect then
+                    isCollecting = true
+                end
             end
         else
             if btn:IsVisible() then
@@ -71,7 +87,11 @@ NSQC4.RegisterModule("ui_mail", function()
                 StaticPopup1Button2:Click()
             end
         else
-            isCollecting = false
+            -- Письма закончились. В персистентном режиме НЕ сбрасываем isCollecting,
+            -- чтобы при появлении новой почты сбор продолжился автоматически.
+            if not NSQC4.ui_mail_alwaysCollect then
+                isCollecting = false
+            end
         end
     end)
 
