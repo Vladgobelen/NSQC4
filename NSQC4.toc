@@ -45,6 +45,7 @@ Guild\Recruiter\UI.lua
 Guild\BlackList.lua
 Guild\RaidName.lua
 Guild\r.lua
+Guild\LvlUpSound.lua
 RaidName.lua
 
 # ============================================================================
