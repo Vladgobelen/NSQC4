@@ -141,8 +141,18 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         closeBtn:SetPoint("TOPRIGHT", mainFrame, "TOPRIGHT", -2, -2)
         closeBtn:SetScript("OnClick", function() mainFrame:Hide() end)
 
+        local autoTabCB = CreateFrame("CheckButton", "NSQC4_WhisperAutoTabCB", mainFrame, "UICheckButtonTemplate")
+        autoTabCB:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", 10, -32)
+        autoTabCB.text = autoTabCB:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        autoTabCB.text:SetPoint("LEFT", autoTabCB, "RIGHT", 4, 0)
+        autoTabCB.text:SetText("Личка в новой вкладке")
+        autoTabCB:SetChecked(nsDbc4.settings.whisper_auto_tab)
+        autoTabCB:SetScript("OnClick", function(self)
+            nsDbc4.settings.whisper_auto_tab = self:GetChecked() and true or false
+        end)
+
         listScroll = CreateFrame("ScrollFrame", "NSQC4_WhisperSettingsScroll", mainFrame, "UIPanelScrollFrameTemplate")
-        listScroll:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", 10, -35)
+        listScroll:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", 10, -65)
         listScroll:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -30, 10)
 
         listContent = CreateFrame("Frame", "NSQC4_WhisperSettingsContent", listScroll)

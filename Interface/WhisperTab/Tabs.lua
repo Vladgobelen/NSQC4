@@ -8,6 +8,7 @@
 -- + БЕЗОПАСНОЕ создание вкладки: FCF_OpenNewWindow с ником кириллицей
 --   в 3.3.5a может вернуть nil — тогда создаём безымянную и ставим name вручную.
 -- + НЕ переиспользуем слот с чужим name (иначе затираем чужую вкладку)
+-- + Фильтрация шёпотов из общих вкладок при включённой настройке whisper_auto_tab
 -- ============================================================================
 
 NSQC4.RegisterModule("ui_whisper_tab", function()
@@ -66,7 +67,8 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         end)
         ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER_INFORM", function(self, event, msg, author, ...)
             if self ~= chatFrame then return false end
-            return false
+            if GetBaseName(author) == baseName then return false end
+            return true
         end)
     end
 
@@ -96,13 +98,15 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         nsDbc4.settings.whisper_tabs[baseName] = true
     end
 
-    local function OnTabOpened(chatFrame, baseName)
+    local function OnTabOpened(chatFrame, baseName, silent)
         if not chatFrame or not baseName then return end
         AttachGroups(chatFrame)
         AttachFilters(chatFrame, baseName)
         RememberKey(baseName)
         PlayHistory(chatFrame, baseName)
-        OpenWhisperInput(chatFrame, baseName)
+        if not silent then
+            OpenWhisperInput(chatFrame, baseName)
+        end
     end
 
     local function RestoreExistingTabs()
@@ -119,6 +123,24 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
             end
         end
     end
+
+    -- Скрываем шёпоты в основных вкладках, если включена галочка "Личка в новой вкладке"
+    local function GlobalWhisperFilter(self, event, msg, author, ...)
+        if not (nsDbc4 and nsDbc4.settings and nsDbc4.settings.whisper_auto_tab) then
+            return false
+        end
+        local authorBase = GetBaseName(author)
+        if authorBase == "" then return false end
+
+        local tabBase = self.name and ParseTabName(self.name)
+        if tabBase and GetBaseName(tabBase) == authorBase then
+            return false -- это вкладка данного игрока, пропускаем
+        end
+        return true -- блокируем во всех остальных вкладках (Общий, Бой и т.д.)
+    end
+
+    ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER", GlobalWhisperFilter)
+    ChatFrame_AddMessageEventFilter("CHAT_MSG_WHISPER_INFORM", GlobalWhisperFilter)
 
     local function DumpTabs(tag)
         WT.Log("--- DumpTabs [%s] ---", tag)
@@ -245,14 +267,14 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         return nil
     end
 
-    local function MoveToSeparateTab(playerName)
+    local function MoveToSeparateTab(playerName, silent)
         WT.Log("======== MoveToSeparateTab START ========")
         WT.Log("raw playerName = [%s] type=%s", tostring(playerName), type(playerName))
 
         playerName = ResolveName(playerName)
         if not playerName or playerName == "" then
             WT.Log("ABORT: не удалось получить строку-ник")
-            return
+            return nil
         end
 
         local baseName = GetBaseName(playerName)
@@ -260,7 +282,7 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
 
         if baseName == "" then
             WT.Log("ABORT: baseName пустой")
-            return
+            return nil
         end
 
         local tabName = MakeTabName(baseName)
@@ -272,10 +294,12 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         if existing then
             WT.Log("Ветка EXISTING: докаем и открываем")
             FCF_DockFrame(existing)
-            FCF_SelectDockFrame(existing)
-            OnTabOpened(existing, baseName)
+            if not silent then
+                FCF_SelectDockFrame(existing)
+            end
+            OnTabOpened(existing, baseName, silent)
             WT.Log("======== MoveToSeparateTab END (existing) ========")
-            return
+            return existing
         end
 
         local chatFrame = CreateTabSafe(tabName)
@@ -283,21 +307,24 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
         if not chatFrame then
             WT.Log("ИТОГ: НЕ УДАЛОСЬ создать вкладку [%s]", tabName)
             DumpTabs("final failure")
-            return
+            return nil
         end
 
         WT.Log("Создана/найдена вкладка: %s (name=[%s])",
             tostring(chatFrame:GetName()), tostring(chatFrame.name))
 
         FCF_DockFrame(chatFrame)
-        FCF_SelectDockFrame(chatFrame)
+        if not silent then
+            FCF_SelectDockFrame(chatFrame)
+        end
 
         ChatFrame_RemoveAllMessageGroups(chatFrame)
         ChatFrame_AddMessageGroup(chatFrame, "WHISPER")
         ChatFrame_AddMessageGroup(chatFrame, "WHISPER_INFORM")
 
-        OnTabOpened(chatFrame, baseName)
+        OnTabOpened(chatFrame, baseName, silent)
         WT.Log("======== MoveToSeparateTab END (created) ========")
+        return chatFrame
     end
 
     hooksecurefunc("FCF_SelectDockFrame", function(frame)

@@ -8,6 +8,9 @@ NSQC4.RegisterModule("ui_whisper_tab", function()
     nsDbc4.settings = nsDbc4.settings or {}
     nsDbc4.settings.whisper_history = nsDbc4.settings.whisper_history or {}
     nsDbc4.settings.whisper_tabs = nsDbc4.settings.whisper_tabs or {}
+    if nsDbc4.settings.whisper_auto_tab == nil then
+        nsDbc4.settings.whisper_auto_tab = false
+    end
 
     -- Настройки отображения времени в истории
     nsDbc4.settings.whisper_time = nsDbc4.settings.whisper_time or {}
