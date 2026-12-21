@@ -6,18 +6,14 @@
 NSQC4.RegisterModule("quests", function()
 
     local QuestsField = NSQC4.QuestsFieldClass
-    if not QuestsField then return end
+    local CONST       = NSQC4.QuestsFieldConst
+    if not QuestsField or not CONST then return end
 
-    local FIRST_CELL = {
-        TOP    = 91,
-        RIGHT  = 100,
-        LEFT   = 91,
-        BOTTOM = 1,
-    }
+    local FIRST_CELL = CONST.PANEL_FIRST_CELL
 
     function QuestsField:PositionSwitcher(rec)
         local f = self.frame
-        if not f then return false end
+        if not f or not FIRST_CELL then return false end
 
         local cx, cy = self:PanelButtonXY(rec.side, FIRST_CELL[rec.side])
         if not cx then return false end

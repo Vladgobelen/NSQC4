@@ -1,6 +1,6 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / Cells / Reflow / Horizontal
--- Одна логика: раскладка горизонтальных линий сетки.
+-- Одна логика: раскладка горизонтальных линий сетки (только координаты).
 -- ============================================================================
 
 NSQC4.RegisterModule("quests", function()
@@ -25,7 +25,6 @@ NSQC4.RegisterModule("quests", function()
                 tex:SetPoint("BOTTOMLEFT",  f, "BOTTOMLEFT", GRID_PADDING,         y)
                 tex:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", GRID_PADDING + gridW, y)
                 tex:SetHeight(1)
-                tex:Show()
             end
         end
     end

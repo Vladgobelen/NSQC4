@@ -1,11 +1,9 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / Border / Click
--- Одна логика: ПКМ по frame → ToggleBorderVisible().
+-- Одна логика: ПКМ по бордюру frame → ToggleBorderVisible().
 --
--- Регистрация — через единый регистратор мыши поля
--- (Field/Frame/Mouse.lua → AddMouseHandler).
---
--- ВАЖНО: вес 395 > 390 (Frame/Mouse.lua), иначе AddMouseHandler ещё не создан.
+-- ВАЖНО: вес 618 > 615 (Switcher/Mouse.lua) и > 468 (UI/Buttons/Mouse.lua)
+-- и > 394 (Cells/Mouse.lua), чтобы срабатывать только по пустому бордюру.
 --
 -- ОТЛАДКА: [CLICK]. Отключить — CLICK_DEBUG = false.
 -- ============================================================================
@@ -28,17 +26,11 @@ NSQC4.RegisterModule("quests", function()
         return
     end
 
-    dbg("Регистрирую обработчик ПКМ через AddMouseHandler")
-
     field:AddMouseHandler(function(x, y, button, event)
-        dbg(string.format("handler: event=%s button=%s x=%s y=%s",
-            tostring(event), tostring(button),
-            tostring(x), tostring(y)))
-
         if event ~= "down" then return false end
         if button ~= "RightButton" then return false end
 
-        dbg("ПКМ down — вызываю ToggleBorderVisible")
+        dbg(string.format("ПКМ по бордюру: x=%.1f y=%.1f", x or 0, y or 0))
 
         if type(field.ToggleBorderVisible) ~= "function" then
             print("|cffff0000[CLICK]|r field:ToggleBorderVisible == nil — Border/Visible.lua не загружен?")
@@ -54,13 +46,4 @@ NSQC4.RegisterModule("quests", function()
         return true
     end)
 
-    dbg("Обработчик зарегистрирован. Всего обработчиков:",
-        field._mouseHandlers and #field._mouseHandlers or "nil")
-
-    if field._mouseHandlers then
-        for i, fn in ipairs(field._mouseHandlers) do
-            dbg(string.format("  handler[%d] = %s", i, tostring(fn)))
-        end
-    end
-
-end, 395)
+end, 618)

@@ -48,6 +48,14 @@ Guild\r.lua
 Guild\LvlUpSound.lua
 RaidName.lua
 
+Guild\GuildBank\Storage.lua
+Guild\GuildBank\Scan.lua
+Guild\GuildBank\Trade.lua
+Guild\GuildBank\Sync.lua
+Guild\GuildBank\UI.lua
+Guild\GuildBank\Init.lua
+
+
 # ============================================================================
 # Interface
 # ============================================================================
@@ -169,11 +177,15 @@ Quests\Field\Frame\Mouse\Cursor.lua
 Quests\Field\Frame\Mouse\Dispatch.lua
 Quests\Field\Frame\Mouse\Setup.lua
 
-# --- клетки (сетка) ---
+# --- клетки (сетка и ввод) ---
 Quests\Field\Cells\Create.lua
 Quests\Field\Cells\Reflow\Vertical.lua
 Quests\Field\Cells\Reflow\Horizontal.lua
 Quests\Field\Cells\Reflow\Refresh.lua
+Quests\Field\Cells\Hit.lua
+Quests\Field\Cells\Hover.lua
+Quests\Field\Cells\Mouse.lua
+Quests\Field\Cells\Tooltip.lua
 
 # --- клетки (границы) ---
 Quests\Field\Cells\Border\Get.lua
@@ -267,6 +279,7 @@ Quests\Field\UI\Radio\Draw.lua
 Quests\Field\Settings\Init.lua
 Quests\Field\Settings\Content.lua
 Quests\Field\Settings\Radio.lua
+Quests\Field\Settings\GridRadio.lua
 
 # --- bootstrap ---
 Quests\Field\Bootstrap\Init.lua

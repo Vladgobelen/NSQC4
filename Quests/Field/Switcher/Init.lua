@@ -39,18 +39,6 @@ NSQC4.RegisterModule("quests", function()
         return defaults
     end
 
-    function QuestsField:HasPanelButtons(side)
-        local buttons = NSDB:Table("buttons")
-        if not buttons then return false end
-        local cur = self:GetPanelIndex(side)
-        for _, data in pairs(buttons) do
-            if data.side == side and data.panelIndex == cur then
-                return true
-            end
-        end
-        return false
-    end
-
     function QuestsField:CreateSwitchers()
         if self._switchers then
             return self._switchers

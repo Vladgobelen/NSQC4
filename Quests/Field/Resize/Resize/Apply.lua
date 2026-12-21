@@ -17,9 +17,6 @@ NSQC4.RegisterModule("quests", function()
 
         -- 3. Свитчеры
         if self.RefreshSwitchers then self:RefreshSwitchers() end
-
-        -- 4. Якоря подложки (если есть)
-        if self.ApplyBorderAnchors then self:ApplyBorderAnchors() end
     end
 
 end, 402)

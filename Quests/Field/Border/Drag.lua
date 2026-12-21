@@ -1,6 +1,6 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / Border / Drag
--- Одна логика: драг frame (StartDrag, StopDrag, SetupFrameDrag).
+-- Одна логика: драг frame только за бордюр (StartDrag, StopDrag, SetupFrameDrag).
 -- Кламп вынесен в Border/Drag/Clamp.lua.
 -- ============================================================================
 
@@ -11,6 +11,13 @@ NSQC4.RegisterModule("quests", function()
     function QuestsField:StartDrag()
         local f = self.frame
         if not f then return end
+
+        -- Если зажали ЛКМ внутри сетки клеток — окно не тащим
+        if self.HitCell then
+            local x, y = self:CursorInFrame()
+            if x and self:HitCell(x, y) then return end
+        end
+
         self._dragging = true
         f:StartMoving()
     end

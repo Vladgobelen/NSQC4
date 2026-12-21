@@ -1,6 +1,7 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / UI / Buttons / Panel
--- Одна логика: текущий panelIndex стороны (из NSDB) + смена + переключение.
+-- Одна логика: текущий panelIndex стороны (из NSDB) + смена + переключение +
+--              проверка наличия кнопок на панели.
 --
 -- Хранилище: NSDB scope "panel", ключ "side" → число (1..N).
 -- НЕ рисует, НЕ регистрирует, НЕ создаёт текстуры.
@@ -18,7 +19,6 @@ NSQC4.RegisterModule("quests", function()
     function QuestsField:GetPanelIndex(side)
         local n = NSDB:Get(SCOPE, side)
         if n == nil then
-            NSDB:Set(SCOPE, side, 1)
             return 1
         end
         return n
@@ -43,6 +43,18 @@ NSQC4.RegisterModule("quests", function()
         end
         if maxN < 1 then maxN = 1 end
         return maxN
+    end
+
+    function QuestsField:HasPanelButtons(side)
+        local buttons = NSDB:Table("buttons")
+        if not buttons then return false end
+        local cur = self:GetPanelIndex(side)
+        for _, data in pairs(buttons) do
+            if data.side == side and data.panelIndex == cur then
+                return true
+            end
+        end
+        return false
     end
 
     function QuestsField:SwitchPanel(side, dir)

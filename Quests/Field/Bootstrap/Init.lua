@@ -1,7 +1,6 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / Bootstrap / Init
 -- Одна логика: порядок инициализации экземпляра поля.
--- БЕЗ таймеров и OnUpdate. Всё синхронно.
 -- ============================================================================
 
 NSQC4.RegisterModule("quests", function()
@@ -33,6 +32,7 @@ NSQC4.RegisterModule("quests", function()
     call("CreateFrame")
     call("CreateCells")
     call("ReflowCells")
+    call("SetGridLinesVisible", not field:IsBorderless())
     call("InitPanels")
 
     -- Свитчеры панелей
@@ -46,7 +46,6 @@ NSQC4.RegisterModule("quests", function()
 
     -- ========================================================================
     -- Ввод (мышь)
-    -- ПКМ регистрируется в Border/Click.lua через AddMouseHandler.
     -- ========================================================================
     call("SetupMouse")
 

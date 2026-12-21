@@ -1,6 +1,6 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / UI / Buttons / CellCoords
--- Одна логика: геометрия. CellCenterXY / PanelButtonXY.
+-- Одна логика: геометрия. CellForSlot / CellCenterXY / PanelButtonXY.
 -- ============================================================================
 
 NSQC4.RegisterModule("quests", function()
@@ -9,9 +9,18 @@ NSQC4.RegisterModule("quests", function()
     local CONST       = NSQC4.QuestsFieldConst
     if not QuestsField or not CONST then return end
 
-    local COLS, ROWS   = CONST.COLS, CONST.ROWS
-    local CELL_GAP     = CONST.CELL_GAP
-    local GRID_PADDING = CONST.GRID_PADDING
+    local COLS, ROWS       = CONST.COLS, CONST.ROWS
+    local CELL_GAP         = CONST.CELL_GAP
+    local GRID_PADDING     = CONST.GRID_PADDING
+    local PANEL_FIRST_CELL = CONST.PANEL_FIRST_CELL
+    local PANEL_STEP       = CONST.PANEL_STEP
+
+    function QuestsField:CellForSlot(side, slot)
+        local step  = PANEL_STEP and PANEL_STEP[side]
+        local first = PANEL_FIRST_CELL and PANEL_FIRST_CELL[side]
+        if not step or not first or not slot then return nil end
+        return first + step * slot
+    end
 
     function QuestsField:CellCenterXY(index)
         local f = self.frame

@@ -1,6 +1,6 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / UI / Radio / SetValue
--- Одна логика: установка значения радио-группы.
+-- Одна логика: программная установка состояния радио-группы (без onSelect).
 -- ============================================================================
 
 NSQC4.RegisterModule("quests", function()
@@ -13,6 +13,5 @@ NSQC4.RegisterModule("quests", function()
         if grp._buttons then
             for v, btn in pairs(grp._buttons) do btn:SetChecked(v == value) end
         end
-        if grp.onSelect then grp.onSelect(value) end
     end
 end, 552)

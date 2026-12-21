@@ -15,6 +15,20 @@ NSQC4.RegisterModule("quests", function()
         MAX_CELL       = 128,
         SAVE_KEY       = "questsField",
         SCREEN_PERCENT = 0.9,
+
+        PANEL_FIRST_CELL = {
+            TOP    = 91,
+            RIGHT  = 100,
+            LEFT   = 91,
+            BOTTOM = 1,
+        },
+
+        PANEL_STEP = {
+            TOP    =  1,
+            RIGHT  = -10,
+            LEFT   = -10,
+            BOTTOM =  1,
+        },
     }
 
 end, 160)

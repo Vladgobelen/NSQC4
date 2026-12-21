@@ -3,6 +3,7 @@
 -- Одна логика: оркестрация отрисовки всех кнопок панелей.
 --
 -- Вызывает:
+--   CellForSlot            (CellCoords.lua)
 --   ShouldShowButton       (Visible.lua)
 --   SetButtonPosition      (Position.lua)
 --   ApplyButtonAppearance  (Appearance.lua)
@@ -15,27 +16,6 @@ NSQC4.RegisterModule("quests", function()
     local NSDB        = NSQC4.NSDB
     if not QuestsField or not NSDB then return end
 
-    local STEP = {
-        TOP    =  1,
-        RIGHT  = -10,
-        LEFT   = -10,
-        BOTTOM =  1,
-    }
-
-    local FIRST_CELL = {
-        TOP    = 91,
-        RIGHT  = 100,
-        LEFT   = 91,
-        BOTTOM = 1,
-    }
-
-    local function CellForSlot(side, slot)
-        local step  = STEP[side]
-        local first = FIRST_CELL[side]
-        if not step or not first or not slot then return nil end
-        return first + step * slot
-    end
-
     function QuestsField:RefreshAllButtons()
         local f = self.frame
         if not f then return end
@@ -46,7 +26,7 @@ NSQC4.RegisterModule("quests", function()
 
         for key, data in pairs(buttons) do
             local side = data.side
-            local cellIndex = data.slot and CellForSlot(side, data.slot)
+            local cellIndex = data.slot and self:CellForSlot(side, data.slot)
 
             if cellIndex then
                 -- Создаем текстуру, если ее еще нет
