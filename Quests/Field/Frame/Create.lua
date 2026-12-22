@@ -1,14 +1,12 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / Frame / Create
--- Одна логика: создание главного frame поля.
+-- Одна логика: создание главного frame поля и 3 общих фреймов-слоёв:
+--   1) self.frame          (L)      — bg, terrain, [промежуточный], build
+--   2) self._overlayLayer  (L + 5)  — сетка, 9 якорей, expanded, press, hover
+--   3) self._movingLayer   (L + 15) — существа в движении (temp)
 --
 -- Читает: QuestsFieldConst, self.saved.
--- Пишет:  self.frame, self.cellSize.
---
--- ФОН НЕ создаётся здесь — его рисует Border/Backdrop.lua
--- (текстура BACKGROUND sublevel -1, ниже сетки/кнопок/свитчеров).
---
--- ОТЛАДКА: [FRAME]. Отключить — FRAME_DEBUG = false.
+-- Пишет:  self.frame, self._overlayLayer, self._movingLayer, self.cellSize.
 -- ============================================================================
 
 NSQC4.RegisterModule("quests", function()
@@ -30,18 +28,12 @@ NSQC4.RegisterModule("quests", function()
     local MAX_CELL       = CONST.MAX_CELL
     local SCREEN_PERCENT = CONST.SCREEN_PERCENT or 0.9
 
-    -- ========================================================================
-    -- FrameSizeForCell — размер frame по cellSize. Чистая функция.
-    -- ========================================================================
     local function FrameSizeForCell(cs)
         return cs * COLS + (COLS - 1) * CELL_GAP + GRID_PADDING * 2,
                cs * ROWS + (ROWS - 1) * CELL_GAP + GRID_PADDING * 2
     end
     QuestsField._FrameSizeForCell = FrameSizeForCell
 
-    -- ========================================================================
-    -- MaxCellForScreen — предел cellSize по экрану (90% узкой стороны).
-    -- ========================================================================
     function QuestsField:MaxCellForScreen()
         local uiW = (UIParent and UIParent:GetWidth())  or 0
         local uiH = (UIParent and UIParent:GetHeight()) or 0
@@ -57,9 +49,6 @@ NSQC4.RegisterModule("quests", function()
         return math.min(MAX_CELL, maxFromScreen)
     end
 
-    -- ========================================================================
-    -- CreateFrame
-    -- ========================================================================
     function QuestsField:CreateFrame()
         if self.frame then
             dbg("frame уже существует, возвращаю")
@@ -87,16 +76,23 @@ NSQC4.RegisterModule("quests", function()
         f:SetMovable(true)
         f:SetClampedToScreen(false)
         f:SetSize(w0, h0)
-
-        -- ВАЖНО: фон НЕ создаётся здесь.
-        -- Фон рисует Border/Backdrop.lua:
-        --   local tex = f:CreateTexture(nil, "BACKGROUND", nil, -1)
-        --   tex:SetAllPoints(f)
-        --   tex:SetVertexColor(0, 0, 0, 0.85)
-        -- sublevel -1 — ниже сетки (BACKGROUND, sublevel 1),
-        -- кнопок (OVERLAY, 10) и свитчеров (OVERLAY, 11).
-
         f:EnableMouse(false)
+
+        local baseLevel = f:GetFrameLevel()
+
+        -- Слой 2: сетка, 9 якорей, expanded, press, hover
+        local overlay = CreateFrame("Frame", nil, f)
+        overlay:SetAllPoints(f)
+        overlay:SetFrameLevel(baseLevel + 5)
+        overlay:EnableMouse(false)
+        self._overlayLayer = overlay
+
+        -- Слой 3: существа в движении (temp) поверх всего
+        local moving = CreateFrame("Frame", nil, f)
+        moving:SetAllPoints(f)
+        moving:SetFrameLevel(baseLevel + 15)
+        moving:EnableMouse(false)
+        self._movingLayer = moving
 
         if saved.x and saved.y then
             f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", saved.x, saved.y)
@@ -107,7 +103,7 @@ NSQC4.RegisterModule("quests", function()
         end
 
         f:Hide()
-        dbg("frame создан и скрыт")
+        dbg("frame и 3 слоя созданы и скрыты")
         return f
     end
 

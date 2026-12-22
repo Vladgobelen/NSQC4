@@ -186,6 +186,12 @@ Quests\Field\Cells\Hit.lua
 Quests\Field\Cells\Hover.lua
 Quests\Field\Cells\Mouse.lua
 Quests\Field\Cells\Tooltip.lua
+Quests\Field\Cells\Render\Cache.lua
+Quests\Field\Cells\Render\Terrain.lua
+Quests\Field\Cells\Render\Build.lua
+Quests\Field\Cells\Render\Anchors.lua
+Quests\Field\Cells\Render\Move.lua
+Quests\Field\Cells\Render\Text.lua
 
 # --- клетки (границы) ---
 Quests\Field\Cells\Border\Get.lua
@@ -250,6 +256,7 @@ Quests\Field\UI\Buttons\Widget\Draw.lua
 Quests\Field\UI\Buttons\Widget\Press.lua
 
 # --- UI: Окна ---
+Quests\Field\UI\ContextMenu.lua
 Quests\Field\UI\Window\Init.lua
 Quests\Field\UI\Window\API\Create.lua
 Quests\Field\UI\Window\API\Visible.lua

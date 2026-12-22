@@ -4,7 +4,7 @@
 --
 -- 1) Меняет флаг self.borderless
 -- 2) Скрывает/показывает линии (SetGridLinesVisible)
--- 3) Пересчитывает геометрию (ReflowCells)
+-- 3) Пересчитывает геометрию (ReflowCells + ReflowCellTerrain + ReflowCellBuild)
 -- 4) Сохраняет флаг в NSDB (SaveFlag)
 -- ============================================================================
 
@@ -22,8 +22,10 @@ NSQC4.RegisterModule("quests", function()
         end
 
         -- 2. Пересчёт геометрии (если frame уже создан)
-        if self.frame and self.ReflowCells then
-            self:ReflowCells()
+        if self.frame then
+            if self.ReflowCells       then self:ReflowCells()       end
+            if self.ReflowCellTerrain then self:ReflowCellTerrain() end
+            if self.ReflowCellBuild   then self:ReflowCellBuild()   end
         end
 
         -- 3. Сохранение флага

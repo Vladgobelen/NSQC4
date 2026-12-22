@@ -1,16 +1,7 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / Cells / Hover
--- Одна логика: ховер по клеткам без лишних фреймов (одна текстура _hoverTex).
--- Подписан строго через единую шину мыши (AddMouseHandler → "move" / "leave").
---
--- API:
---   GetHoveredCell() → index | nil
---   SetCellHoverHighlight(index, r, g, b, a)
---   SetCellOnEnter(index, fn)   -- fn(index)
---   SetCellOnLeave(index, fn)   -- fn(index)
---   RefreshCellHover()
---
--- Отладка: /ns_hover on | off | dump
+-- Одна логика: ховер по клеткам без лишних фреймов (одна текстура _hoverTex
+-- на _overlayLayer).
 -- ============================================================================
 
 NSQC4.RegisterModule("quests", function()
@@ -30,10 +21,10 @@ NSQC4.RegisterModule("quests", function()
 
     local function EnsureHoverTexture(self)
         if self._hoverTex then return self._hoverTex end
-        local f = self.frame
-        if not f then return nil end
+        local layer = self._overlayLayer or self.frame
+        if not layer then return nil end
 
-        local tex = f:CreateTexture(nil, "OVERLAY", nil, 6)
+        local tex = layer:CreateTexture(nil, "OVERLAY")
         tex:SetTexture("Interface\\Buttons\\WHITE8x8")
         tex:SetVertexColor(DEFAULT_COLOR[1], DEFAULT_COLOR[2], DEFAULT_COLOR[3], DEFAULT_COLOR[4])
         tex:Hide()

@@ -1,9 +1,11 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / Cells / Mouse
 -- Одна логика: клики по клеткам 1..100 через единый регистратор мыши поля.
+-- Любой клик внутри сетки (HitCell ~= nil) поглощается клеткой (return true)
+-- и НЕ проваливается в бордюр.
 --
--- Любой клик (ЛКМ/ПКМ/СКМ) внутри сетки поглощается здесь (return true)
--- и НЕ уходит в обработчики бордюра (Border/Click.lua).
+-- При ЛКМ по клетке с центральным якорем (CENTER) — автоматически
+-- разворачивает/сворачивает его (ToggleCellCenterExpanded).
 --
 -- API:
 --   SetCellOnMouseClick(index, button, fn)  -- fn(button, index)
@@ -79,6 +81,11 @@ NSQC4.RegisterModule("quests", function()
 
             if button == "LeftButton" then
                 ShowCellPress(field, index)
+
+                if field.HasCellCenterAnchor and field:HasCellCenterAnchor(index) then
+                    field:ToggleCellCenterExpanded(index)
+                    dbg("CENTER expanded ->", tostring(field:IsCellCenterExpanded(index)))
+                end
             end
 
             local handlers = field._cellClicks and field._cellClicks[index]
@@ -88,7 +95,7 @@ NSQC4.RegisterModule("quests", function()
                 fn(button, index)
             end
 
-            -- Любой клик внутри сетки принадлежит клетке — не пускаем в бордюр
+            -- Любой клик внутри сетки поглощается клеткой и не уходит в бордюр
             return true
         end)
     end

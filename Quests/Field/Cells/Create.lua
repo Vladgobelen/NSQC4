@@ -1,17 +1,10 @@
 -- ============================================================================
 -- NSQC4 / Quests / Field / Cells / Create
--- Одна логика: сетка 10×10 ЛИНИЯМИ (20 текстур), а не 100 клетками.
+-- Одна логика: сетка 10×10 ЛИНИЯМИ (20 текстур) на _overlayLayer.
 --
---   self.gridLines = {
---       v = { [1..COLS+1] = texture },   -- вертикальные линии
---       h = { [1..ROWS+1] = texture },   -- горизонтальные линии
---   }
---   self._pressTex  = texture          -- одна текстура «вдавливания» клетки
---
--- Слои:
---   линии  ARTWORK sublevel 4   (видимый серый 0.5 — контраст и на чёрной
---                                подложке, и на фоне мира)
---   press  OVERLAY sublevel 5   (как было)
+-- Слои на _overlayLayer (WoW 3.3.5):
+--   линии  BACKGROUND (поверх построек frame, но под якорями и ховером)
+--   press  OVERLAY
 -- ============================================================================
 
 NSQC4.RegisterModule("quests", function()
@@ -28,14 +21,14 @@ NSQC4.RegisterModule("quests", function()
     function QuestsField:CreateCells()
         if self.gridLines then return self.gridLines end
 
-        local f = self.frame
-        if not f then return nil end
+        local layer = self._overlayLayer or self.frame
+        if not layer then return nil end
 
         local lines = { v = {}, h = {} }
 
         -- Вертикальные линии: COLS + 1
         for i = 1, COLS + 1 do
-            local tex = f:CreateTexture(nil, "ARTWORK", nil, 4)
+            local tex = layer:CreateTexture(nil, "BACKGROUND")
             tex:SetTexture("Interface\\Buttons\\WHITE8x8")
             tex:SetVertexColor(LINE_COLOR[1], LINE_COLOR[2], LINE_COLOR[3], LINE_COLOR[4])
             tex:SetWidth(1)
@@ -45,7 +38,7 @@ NSQC4.RegisterModule("quests", function()
 
         -- Горизонтальные линии: ROWS + 1
         for i = 1, ROWS + 1 do
-            local tex = f:CreateTexture(nil, "ARTWORK", nil, 4)
+            local tex = layer:CreateTexture(nil, "BACKGROUND")
             tex:SetTexture("Interface\\Buttons\\WHITE8x8")
             tex:SetVertexColor(LINE_COLOR[1], LINE_COLOR[2], LINE_COLOR[3], LINE_COLOR[4])
             tex:SetHeight(1)
@@ -54,7 +47,7 @@ NSQC4.RegisterModule("quests", function()
         end
 
         -- «Вдавливание» клетки при клике — одна текстура, не 100
-        local press = f:CreateTexture(nil, "OVERLAY", nil, 5)
+        local press = layer:CreateTexture(nil, "OVERLAY")
         press:SetTexture("Interface\\Buttons\\WHITE8x8")
         press:SetVertexColor(0, 0, 0, PRESS_ALPHA)
         press:Hide()
