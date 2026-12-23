@@ -120,8 +120,8 @@ NSQC4.RegisterModule("guild_recruiter", function()
         self.frame:SetScript("OnEvent", function(f, event, ...)
             if event == "GUILD_INVITE_REQUEST" then
                 local name = ...
-                if name and f.RemoveFromList then
-                    f:RemoveFromList(name)
+                if name and self.RemoveFromList then
+                    self:RemoveFromList(name)
                 end
             elseif event == "PLAYER_ENTERING_WORLD" then
                 -- при входе в игру сразу чистим просроченные исключения

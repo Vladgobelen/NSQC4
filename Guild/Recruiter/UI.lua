@@ -286,15 +286,15 @@ NSQC4.RegisterModule("guild_recruiter", function()
 
         self.frame:EnableMouseWheel(true)
         self.frame:SetScript("OnMouseWheel", function(self2, delta)
-            local sf = GuildRecruiter.instance.ui.scroll
+            local sf = self.ui and self.ui.scroll
             if not sf then return end
             local current = sf:GetVerticalScroll()
-            local maxRange = math.max(0, GuildRecruiter.instance.ui.playerList:GetHeight() - sf:GetHeight())
+            local maxRange = math.max(0, self.ui.playerList:GetHeight() - sf:GetHeight())
             local step = 20
             local newOffset = current - delta * step
             newOffset = math.max(0, math.min(newOffset, maxRange))
             sf:SetVerticalScroll(newOffset)
-            GuildRecruiter.instance.ui.slider:SetValue(newOffset)
+            self.ui.slider:SetValue(newOffset)
         end)
 
         local autoCB = CreateFrame("CheckButton", nil, self.frame, "UICheckButtonTemplate")
@@ -417,26 +417,27 @@ NSQC4.RegisterModule("guild_recruiter", function()
                 btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
                 btn:SetScript("OnClick", function(self2, button)
-                    local gr = GuildRecruiter.instance
-                    if gr.cooldown then return end
-                    if gr:IsExcluded(p.name) then
-                        print("|cFFFF0000[GUILD RECRUITER]|r " .. p.name .. " в исключениях, действие отменено.")
-                        gr:RemoveFromList(p.name)
+                    local gr = self
+                    local playerName = self2:GetText()
+                    if gr.cooldown or not playerName then return end
+                    if gr:IsExcluded(playerName) then
+                        print("|cFFFF0000[GUILD RECRUITER]|r " .. playerName .. " в исключениях, действие отменено.")
+                        gr:RemoveFromList(playerName)
                         return
                     end
 
                     if button == "LeftButton" then
-                        GuildInvite(p.name)
-                        gr.exceptions[p.name] = time()
-                        print("|cFF00FF00[GUILD RECRUITER]|r (Клик) " .. p.name .. " приглашён, добавлен в игнор.")
-                        gr:RemoveFromList(p.name)
+                        GuildInvite(playerName)
+                        gr.exceptions[playerName] = time()
+                        print("|cFF00FF00[GUILD RECRUITER]|r (Клик) " .. playerName .. " приглашён, добавлен в игнор.")
+                        gr:RemoveFromList(playerName)
                         gr:SetCooldown()
                         gr:AutoSave()
 
                     elseif button == "RightButton" then
-                        gr.exceptions[p.name] = time()
-                        print("|cFF00FF00[GUILD RECRUITER]|r (ПКМ) " .. p.name .. " добавлен в игнор без инвайта.")
-                        gr:RemoveFromList(p.name)
+                        gr.exceptions[playerName] = time()
+                        print("|cFF00FF00[GUILD RECRUITER]|r (ПКМ) " .. playerName .. " добавлен в игнор без инвайта.")
+                        gr:RemoveFromList(playerName)
                         gr:AutoSave()
                     end
                 end)
