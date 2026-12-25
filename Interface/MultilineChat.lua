@@ -1,6 +1,7 @@
 -- ============================================================================
 -- NSQC4 / Interface / MultilineChat
 -- Кнопка "*" у строки ввода чата (ChatFrame1EditBox .. ChatFrameNEditBox).
+-- Хранилище: nsDbc4.multiline_chat
 -- Возможности:
 --   - Shift + Enter → перенос строки
 --   - Enter         → отправка всех строк в активный канал с задержкой 0.1 с
@@ -10,13 +11,6 @@
 -- ============================================================================
 
 NSQC4.RegisterModule("multiline_chat", function()
-
-    NSQC4DB = NSQC4DB or {}
-    NSQC4DB.MultilineChat = NSQC4DB.MultilineChat or {}
-    if NSQC4DB.MultilineChat.enabled == nil then
-        NSQC4DB.MultilineChat.enabled = false
-    end
-    NSQC4DB.MultilineChat.history = NSQC4DB.MultilineChat.history or {}
 
     local SEND_DELAY = 0.1
     local MAX_BYTES = 254
@@ -38,12 +32,36 @@ NSQC4.RegisterModule("multiline_chat", function()
     }
 
     -- ========================================================================
+    -- Работа с хранилищем nsDbc4.multiline_chat
+    -- ========================================================================
+    local function EnsureStorage()
+        nsDbc4 = nsDbc4 or {}
+        nsDbc4.multiline_chat = nsDbc4.multiline_chat or {}
+        local s = nsDbc4.multiline_chat
+        if type(s.enabled) ~= "boolean" then
+            s.enabled = false
+        end
+        if type(s.history) ~= "table" then
+            s.history = {}
+        end
+        return s
+    end
+
+    local function IsMultilineEnabled()
+        return EnsureStorage().enabled
+    end
+
+    local function SetMultilineEnabled(val)
+        EnsureStorage().enabled = val and true or false
+    end
+
+    -- ========================================================================
     -- Работа с историей
     -- ========================================================================
     local function SaveHistoryLine(eb, text)
         if not text or text == "" then return end
 
-        local hist = NSQC4DB.MultilineChat.history
+        local hist = EnsureStorage().history
         if hist[#hist] ~= text then
             table.insert(hist, text)
             while #hist > MAX_HISTORY do
@@ -61,8 +79,9 @@ NSQC4.RegisterModule("multiline_chat", function()
 
     local function RestoreHistoryToEditBox(eb)
         if not eb then return end
+        local hist = EnsureStorage().history
         eb:SetHistoryLines(MAX_HISTORY)
-        for _, line in ipairs(NSQC4DB.MultilineChat.history) do
+        for _, line in ipairs(hist) do
             eb:AddHistoryLine(line)
         end
     end
@@ -348,7 +367,7 @@ NSQC4.RegisterModule("multiline_chat", function()
     starText:SetText("*")
 
     local function UpdateStarVisual()
-        if NSQC4DB.MultilineChat.enabled then
+        if IsMultilineEnabled() then
             starText:SetTextColor(0.2, 1.0, 0.2)
             starBtn:SetBackdropBorderColor(0.2, 0.8, 0.2, 1)
         else
@@ -407,11 +426,11 @@ NSQC4.RegisterModule("multiline_chat", function()
             _G[cb:GetName() .. "Text"]:SetText("Мультилайн")
 
             cb:SetScript("OnShow", function(self)
-                self:SetChecked(NSQC4DB.MultilineChat.enabled)
+                self:SetChecked(IsMultilineEnabled())
             end)
 
             cb:SetScript("OnClick", function(self)
-                NSQC4DB.MultilineChat.enabled = self:GetChecked() and true or false
+                SetMultilineEnabled(self:GetChecked())
                 UpdateStarVisual()
                 if ApplyModeToActiveChat then
                     ApplyModeToActiveChat()
@@ -544,7 +563,7 @@ NSQC4.RegisterModule("multiline_chat", function()
         end
 
         local function StepHistory(direction)
-            local hist = NSQC4DB.MultilineChat.history
+            local hist = EnsureStorage().history
             local total = #hist
             if total == 0 then return end
 
@@ -679,7 +698,7 @@ NSQC4.RegisterModule("multiline_chat", function()
     ApplyModeToActiveChat = function()
         if not activeSourceBox then return end
 
-        if NSQC4DB.MultilineChat.enabled then
+        if IsMultilineEnabled() then
             OpenMultilineOver(activeSourceBox)
         else
             local text = ""
@@ -712,7 +731,7 @@ NSQC4.RegisterModule("multiline_chat", function()
         editBox:HookScript("OnShow", function(self)
             activeSourceBox = self
             SaveChannelInfo(self)
-            if NSQC4DB.MultilineChat.enabled then
+            if IsMultilineEnabled() then
                 OpenMultilineOver(self)
             else
                 AttachStarTo(self)
@@ -739,6 +758,8 @@ NSQC4.RegisterModule("multiline_chat", function()
         end
     end
 
+    -- Инициализация хранилища и хуков
+    EnsureStorage()
     ScanAllChatEditBoxes()
 
     if type(FCF_OpenNewWindow) == "function" then
