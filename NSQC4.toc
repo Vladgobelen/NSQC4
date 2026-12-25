@@ -60,6 +60,7 @@ Guild\GuildBank\Init.lua
 # Interface
 # ============================================================================
 Interface\Mail.lua
+Interface\MultilineChat.lua
 Interface\ChatButtons.lua
 Interface\AOReputation.lua
 Interface\AOClick\AOClick_Meta.lua
